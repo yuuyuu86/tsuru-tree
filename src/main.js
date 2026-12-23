@@ -550,10 +550,14 @@ $('day').textContent = dayLine();
 
 // ---------------------------------------------------------------- シェア
 const visiting = isShared(location.hash);
-let card = null, link = '', linkJob = 0;
+let card = null, link = '', xLink = '', linkJob = 0;
 const homeUrl = () => location.origin + location.pathname;
 put($('copy'), Link, '', 'リンクをコピー'); put($('photo'), Download, '', '写真を保存'); put($('send'), Send, '', 'アプリで送る'); put($('shareClose'), X, '閉じる');
 $('send').hidden = !navigator.share;
+const XLOGO = [['path', { d: 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z', fill: 'currentColor', stroke: 'none' }]];
+put($('postX'), XLOGO, '', 'Xに投稿');
+const canCopyPhoto = !touch && !!window.ClipboardItem && !!navigator.clipboard?.write;
+$('hintX').textContent = canCopyPhoto ? '写真もコピーします。投稿画面で貼り付けてください' : navigator.share ? '写真も付けるときは「アプリで送る」から' : '写真は保存してから投稿画面で付けてください';
 
 /** いまの見た目を 4:5 の写真に切り出す */
 function snapshot() {
@@ -567,13 +571,15 @@ function snapshot() {
   return c;
 }
 async function makeLink() {
-  const job = ++linkJob; link = ''; $('copy').disabled = true;
+  const job = ++linkJob; link = xLink = ''; $('copy').disabled = $('postX').disabled = true;
   const h = visiting ? location.hash : await encode(ornaments.serialize(), ornaments.images, $('withImages').checked);
+  // Xの投稿欄は長いリンクを受けつけないので、画像を抜いた短いほうを使う
+  const short = await encode(ornaments.serialize(), ornaments.images, false);
   if (job !== linkJob) return;
-  link = homeUrl() + h; $('copy').disabled = false;
+  link = homeUrl() + h; xLink = homeUrl() + short; $('copy').disabled = $('postX').disabled = false;
 }
 $('share').onclick = async () => {
-  sfx.unlock(); sfx.shutter(); select(null);
+  sfx.unlock(); sfx.shutter(); select(null); card = null;
   const c = snapshot();
   document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 60);
   $('shareImg').src = c.toDataURL('image/jpeg', 0.85);
@@ -590,6 +596,12 @@ $('copy').onclick = async () => {
     const t = Object.assign(document.createElement('textarea'), { value: link }); $('sharePanel').append(t); t.select(); document.execCommand('copy'); t.remove();
   }
   put($('copy'), Link, '', 'コピーしました'); setTimeout(() => put($('copy'), Link, '', 'リンクをコピー'), 1800);
+};
+$('postX').onclick = async () => {
+  const url = `https://x.com/intent/post?${new URLSearchParams({ text: 'ツリーを飾りました #つるツリー', url: xLink })}`;
+  // 写真のコピーは、新しいタブに移る前に済ませる
+  if (canCopyPhoto && card) { try { await Promise.race([navigator.clipboard.write([new ClipboardItem({ 'image/png': card })]), new Promise((ok) => setTimeout(ok, 700))]); } catch {} }
+  open(url, '_blank', 'noopener');
 };
 $('photo').onclick = () => {
   if (!card) return;
