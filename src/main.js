@@ -17,6 +17,7 @@ import { encode, parse, isShared, X_LIMIT } from './share.js';
 import * as store from './store.js';
 import * as sfx from './audio.js';
 import { Gags, dayLine } from './gags.js';
+import { Intro } from './intro.js';
 import { t, text, lang, setLang, LANGS } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -635,6 +636,7 @@ async function makeLink() {
 $('share').onclick = async () => {
   if (queue.length) setTool('hand');
   sfx.unlock(); sfx.shutter(); select(null); card = null; $('photo').disabled = true;
+  if (intro.playing) { intro.finish(); applied = -1; frame(performance.now()); } // 演出の途中でも、完成した姿を撮る
   const c = snapshot();
   document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 60);
   $('shareImg').src = c.toDataURL('image/jpeg', 0.85);
@@ -719,7 +721,7 @@ $('reset').onclick = () => {
   if (!confirm(t('resetAsk'))) return;
   queue.length = 0; showQueue(); setTool('hand');
   select(null); [...ornaments.list].forEach((o) => ornaments.remove(o, true)); clumps.list.length = clumps.next = 0; gags.restorePresents();
-  defaults(); refreshRescue(); save();
+  defaults(); refreshRescue(); save(); raise();
 };
 
 // ---------------------------------------------------------------- ループ
@@ -755,6 +757,15 @@ function physics() {
   for (let i = flakes.list.length; i--;) { const f = flakes.list[i]; f.life -= STEP; f.v.y -= 6 * STEP; f.v.multiplyScalar(1 - 1.4 * STEP); f.p.addScaledVector(f.v, STEP); if (f.p.y < 0.015) { f.p.y = 0.015; f.v.set(0, 0, 0); } if (f.life < 0) flakes.list.splice(i, 1); }
 }
 
+// ---------------------------------------------------------------- はじめの演出
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const intro = new Intro({ tree, ornaments, props, stands: [tree.pot, gags.mochi],
+  onStar: () => { confetti(tree.topWorld(V()).add(V(0, 0.2, 0))); sfx.pop(); },
+  turn: (a) => { camera.position.sub(target).applyAxisAngle(V(0, 1, 0), a).add(target); } });
+/** 少し横を向いた所から始めて、回りながら正面で止まる */
+function raise() { if (calm) return; intro.finish(); intro.start(); }
+for (const n of ['pointerdown', 'keydown', 'wheel']) addEventListener(n, () => intro.hurry(), { capture: true, passive: true });
+
 let last = performance.now(), acc = 0, tick = 0;
 function frame(now) {
   adapt(now - last);
@@ -766,9 +777,10 @@ function frame(now) {
   night += (nightTo - night) * (1 - Math.exp(-dt * 5)); if (Math.abs(night - nightTo) < 0.002) night = nightTo;
   applyLight();
   controls.update(); ornaments.view.copy(viewDir());
-  tree.render(now / 1000, 1.25 + night * 2.6);
+  tree.render(now / 1000, (1.25 + night * 2.6) * intro.lit);
   ornaments.render(dt, handPos); gags.render(now / 1000, dt);
   for (const o of props) { const p = o.body.translation(), r = o.body.rotation(); o.group.position.set(p.x, p.y, p.z); o.group.quaternion.set(r.x, r.y, r.z, r.w); }
+  if (intro.playing) { intro.step(dt); glows.forEach((l) => { l.intensity = (0.6 + 12.4 * night) * intro.lit; }); if (!intro.playing) applied = -1; }
   for (const o of balls) { const p = o.body.translation(); o.mesh.position.set(p.x, p.y, p.z); }
   flakes.mesh.count = flakes.list.length;
   flakes.list.forEach((f, i) => { flakes.mesh.setMatrixAt(i, m4.compose(f.p, qI, sc.setScalar(f.s * Math.min(1, f.life * 3)))); flakes.mesh.setColorAt(i, f.c); });
@@ -788,7 +800,7 @@ let savedNight = ''; try { savedNight = localStorage.tsuruNight; } catch {}
 setLamp(!!savedNight); night = nightTo;
 if (visiting) { visitMode(); try { await loadShared(); } catch { toast(t('badLink')); defaults(); } } else await restore();
 for (let i = 0; i < 90; i++) physics(); // 最初の揺れを落ち着かせる
-ready = true; refreshRescue();
+ready = true; refreshRescue(); raise(); last = performance.now();
 renderer.setAnimationLoop(frame);
 requestAnimationFrame(() => $('loading')?.classList.add('done'));
 setTimeout(() => $('loading')?.remove(), 1200);
@@ -825,4 +837,4 @@ if (import.meta.env.DEV) window.__santa = async (o, cam, look, hide = true) => {
   gags.santa.load(); await gags.santa.loading; const M = gags.santa.model; renderer.setAnimationLoop(null); if (hide) { tree.group.visible = false; props.forEach((p) => { p.group.visible = false; }); ornaments.list.forEach((x) => { x.group.visible = false; }); }
   M.root.visible = true; M.root.position.set(0, 3, 0); M.root.rotation.y = 0; M.root.updateMatrixWorld(true); camera.clearViewOffset(); camera.position.set(...cam); camera.lookAt(...look); const t1 = o.t ?? 1; for (let t = Math.max(0, t1 - 1.5); t <= t1; t += 1 / 60) M.update({ t, dt: 1 / 60, wob: 0, look: camera.position, ...o, ...{ t } }); composer.render(); return 'ok';
 };
-if (import.meta.env.DEV) window.__t = { composer, gags, select, toast, setTool, queue, get tool() { return tool; }, homeUrl, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls, clumps, flakes, burst, shake: (on) => (on ? shakeOn({ preventDefault() {} }) : shakeOff()) };
+if (import.meta.env.DEV) window.__t = { intro, raise, frame, composer, gags, select, toast, setTool, queue, get tool() { return tool; }, homeUrl, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls, clumps, flakes, burst, shake: (on) => (on ? shakeOn({ preventDefault() {} }) : shakeOff()) };

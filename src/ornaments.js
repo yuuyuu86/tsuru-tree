@@ -245,11 +245,11 @@ export class Ornaments {
   // ---- 描画 ----
   render(dt, hand) {
     let n = 0;
-    const seg = (p, q) => {
+    const seg = (p, q, w) => {
       if (n >= MAX_THREAD) return;
       c.subVectors(q, p); const L = c.length(); if (L < 1e-4) return;
       q1.setFromUnitVectors(UP, c.divideScalar(L));
-      m4.compose(Ornaments._p.addVectors(p, q).multiplyScalar(0.5), q1, Ornaments._s.set(1, L, 1));
+      m4.compose(Ornaments._p.addVectors(p, q).multiplyScalar(0.5), q1, Ornaments._s.set(w, L, w));
       this.thread.setMatrixAt(n++, m4);
     };
     const mid = Ornaments._mid;
@@ -257,12 +257,13 @@ export class Ornaments {
       const p = o.body.translation(), r = o.body.rotation();
       o.group.position.set(p.x, p.y, p.z); o.group.quaternion.set(r.x, r.y, r.z, r.w);
       if (o.pop < 1) { o.pop = Math.min(1, o.pop + dt / 0.28); o.group.scale.setScalar(0.3 + 0.7 * (1 - (1 - o.pop) ** 3)); }
-      if (!o.joint || o.tip === TOP) continue;
+      const grow = o.grow ?? 1; // はじめの演出で、まだ出ていない飾りは糸も描かない
+      if (!o.joint || o.tip === TOP || !grow) continue;
       if (o.state === 'held') a.copy(hand); else a.copy(o.tip.pos);
       b.set(0, o.capY, 0).applyQuaternion(o.group.quaternion).add(o.group.position);
       const L = o.state === 'held' ? 0.07 : o.rope, slack = Math.max(0, L - a.distanceTo(b));
       mid.addVectors(a, b).multiplyScalar(0.5); mid.y -= slack * 0.5;
-      seg(a, mid); seg(mid, b);
+      seg(a, mid, grow); seg(mid, b, grow);
     }
     this.thread.count = n; this.thread.instanceMatrix.needsUpdate = true;
   }

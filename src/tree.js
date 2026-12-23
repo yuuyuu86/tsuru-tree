@@ -165,17 +165,17 @@ export class Tree {
       fill.setMatrixAt(i, m);
     }
     fill.castShadow = fill.receiveShadow = true; fill.frustumCulled = false;
-    this.group.add(fill);
+    this.group.add(fill); this.fill = fill;
   }
 
   buildTrunk(scene) {
     const bark = new THREE.MeshStandardMaterial({ color: '#4a3323', roughness: 0.95 });
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.11, 4.45, 10), bark);
     trunk.position.y = 2.225 - 0.05; trunk.castShadow = true;
-    this.group.add(trunk);
+    this.group.add(trunk); this.trunk = trunk;
     const core = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.5, 16, 1), new THREE.MeshStandardMaterial({ color: '#0a2014', roughness: 1 }));
     core.position.y = 1.12 + 1.75 - TREE.pivot;
-    this.group.add(core);
+    this.group.add(core); this.core = core;
 
     const enamel = new THREE.MeshPhysicalMaterial({ color: '#f1efea', roughness: 0.32, clearcoat: 0.6 });
     const pts = [[0, 0], [0.31, 0], [0.33, 0.02], [0.4, 0.48], [0.43, 0.5], [0.43, 0.54], [0.39, 0.54], [0.37, 0.46], [0, 0.44]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -256,7 +256,7 @@ export class Tree {
     }
     const m = Tree._m;
     this.bulbMeshes.forEach((mesh, s) => {
-      this.bulbSets[s].forEach((b, i) => { this.pointOn(b.t, b.u, b.o, v); m.makeTranslation(v.x, v.y, v.z); mesh.setMatrixAt(i, m); });
+      this.bulbSets[s].forEach((b, i) => { this.pointOn(b.t, b.u, b.o, v); const g = this.bulbGrow ? this.bulbGrow(b.t.h) : 1; m.makeScale(g, g, g).setPosition(v); mesh.setMatrixAt(i, m); });
       mesh.instanceMatrix.needsUpdate = true;
       const k = twinkle * (0.8 + 0.2 * Math.sin(time * 1.1 + s * Math.PI));
       mesh.material.color.setRGB(1.0 * k, 0.56 * k, 0.16 * k);
