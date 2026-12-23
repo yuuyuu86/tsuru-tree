@@ -544,7 +544,7 @@ addEventListener('drop', (e) => { if (!isFiles(e)) return; e.preventDefault(); d
 addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
 
 // ---------------------------------------------------------------- 小ネタ
-const gags = new Gags({ lite, scene, world, tree, ornaments, props, camera, balls, burst, confetti, toast, view: () => viewDir(), isNight: () => nightTo === 1, ready: () => ready,
+const gags = new Gags({ lite, warm: (o) => renderer.compileAsync(o, camera, scene), scene, world, tree, ornaments, props, camera, balls, burst, confetti, toast, view: () => viewDir(), isNight: () => nightTo === 1, ready: () => ready,
   setTitle: (s) => { document.querySelector('.brand h1').textContent = s; }, changed: () => { refreshRescue(); save(); } });
 $('day').textContent = dayLine();
 
@@ -766,4 +766,8 @@ if (import.meta.env.DEV) {
     return 'ok';
   };
 }
+if (import.meta.env.DEV) window.__santa = async (o, cam, look, hide = true) => {
+  gags.santa.load(); await gags.santa.loading; const M = gags.santa.model; renderer.setAnimationLoop(null); if (hide) { tree.group.visible = false; props.forEach((p) => { p.group.visible = false; }); ornaments.list.forEach((x) => { x.group.visible = false; }); }
+  M.root.visible = true; M.root.position.set(0, 3, 0); M.root.rotation.y = 0; M.root.updateMatrixWorld(true); camera.clearViewOffset(); camera.position.set(...cam); camera.lookAt(...look); const t1 = o.t ?? 1; for (let t = Math.max(0, t1 - 1.5); t <= t1; t += 1 / 60) M.update({ t, dt: 1 / 60, wob: 0, look: camera.position, ...o, ...{ t } }); composer.render(); return 'ok';
+};
 if (import.meta.env.DEV) window.__t = { composer, gags, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls, clumps, flakes, burst, shake: (on) => (on ? shakeOn({ preventDefault() {} }) : shakeOff()) };

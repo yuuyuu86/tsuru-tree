@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RAPIER, GROUPS, STEP } from './physics.js';
 import { TOP } from './ornaments.js';
 import { loadCat } from './cat.js';
+import { loadSanta } from './santa.js';
 import * as sfx from './audio.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -133,58 +134,35 @@ class Cat {
 
 // ---------------------------------------------------------------- サンタ
 class Santa {
-  constructor(g) { this.g = g; this.state = 'away'; this.t = rand(7, 11); this.pos = V(0, -50, 0); this.vel = V(); this.build(); }
-  build() {
-    const e = (c, k = 0.35) => std(c, { emissive: c, emissiveIntensity: k });
-    const root = this.root = new THREE.Group(); root.visible = false; this.g.scene.add(root);
-    const red = e('#d32f2a', 0.6), white = e('#fff6ea', 0.5), brown = e('#8a5a35', 0.5), gold = e('#e3b64f', 0.6), skin = e('#f0b998', 0.45), navy = e('#27477f', 0.6);
-    const sled = this.sled = new THREE.Group(); root.add(sled);
-    const s = new THREE.Shape(); s.moveTo(-0.75, 0.75); s.quadraticCurveTo(-0.8, 0, -0.35, 0); s.lineTo(0.45, 0); s.quadraticCurveTo(0.85, 0.05, 0.8, 0.45); s.quadraticCurveTo(0.6, 0.3, 0.3, 0.32); s.lineTo(-0.3, 0.32); s.closePath();
-    part(sled, new THREE.ExtrudeGeometry(s, { depth: 0.6, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02 }).translate(0, 0, -0.3), navy);
-    for (const z of [-0.26, 0.26]) { const r = part(sled, new THREE.CapsuleGeometry(0.025, 1.4, 4, 8).rotateZ(Math.PI / 2), gold, 0.05, -0.16, z); r.castShadow = false; }
-    part(sled, new THREE.SphereGeometry(0.28, 20, 16), red, 0.12, 0.55, 0); part(sled, new THREE.TorusGeometry(0.26, 0.04, 8, 24).rotateX(Math.PI / 2), white, 0.12, 0.47, 0);
-    const head = this.head = new THREE.Group(); head.position.set(0.14, 0.92, 0); sled.add(head);
-    part(head, new THREE.SphereGeometry(0.15, 18, 14), skin); part(head, new THREE.SphereGeometry(0.15, 18, 14), white, 0.05, -0.09, 0).scale.set(1, 1, 1.05);
-    part(head, new THREE.TorusGeometry(0.145, 0.035, 8, 20).rotateX(Math.PI / 2), white, 0, 0.07, 0);
-    const hat = part(head, new THREE.ConeGeometry(0.14, 0.32, 16), red, -0.05, 0.24, 0); hat.rotation.z = 0.35; part(head, new THREE.SphereGeometry(0.05, 10, 8), white, -0.12, 0.4, 0);
-    part(sled, new THREE.SphereGeometry(0.33, 18, 14), brown, -0.42, 0.55, 0).scale.set(0.9, 1.1, 0.85);
-    this.deer = [1.75, 2.75].map((x, i) => {
-      const d = new THREE.Group(); d.position.x = x; root.add(d);
-      part(d, new THREE.CapsuleGeometry(0.15, 0.42, 6, 14).rotateZ(Math.PI / 2), brown, 0, 0.25, 0);
-      const n = part(d, new THREE.CapsuleGeometry(0.07, 0.24, 4, 10), brown, 0.32, 0.48, 0); n.rotation.z = -0.5;
-      part(d, new THREE.CapsuleGeometry(0.075, 0.12, 6, 12).rotateZ(Math.PI / 2), brown, 0.47, 0.64, 0);
-      part(d, new THREE.SphereGeometry(i ? 0.055 : 0.03, 12, 10), i ? new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.35, 0.2) }) : std('#2a1a14'), 0.61, 0.64, 0);
-      for (const z of [-0.07, 0.07]) { const a = part(d, new THREE.CapsuleGeometry(0.014, 0.24, 3, 6), gold, 0.38, 0.83, z); a.rotation.x = z * 5; const b = part(d, new THREE.CapsuleGeometry(0.012, 0.1, 3, 6), gold, 0.44, 0.86, z * 1.3); b.rotation.z = -0.9; }
-      d.legs = [[-0.2, -0.08], [-0.2, 0.08], [0.2, -0.08], [0.2, 0.08]].map(([lx, lz]) => { const l = new THREE.Group(); l.position.set(lx, 0.18, lz); d.add(l); part(l, new THREE.CapsuleGeometry(0.03, 0.26, 4, 8), brown, 0, -0.16, 0); return l; });
-      return d;
-    });
-    const rein = part(root, new THREE.CapsuleGeometry(0.01, 2.0, 3, 6).rotateZ(Math.PI / 2), gold, 1.8, 0.42, 0); rein.castShadow = false;
-    root.scale.setScalar(0.72);
+  constructor(g) { this.g = g; this.state = 'away'; this.t = rand(7, 11); this.pos = V(0, -50, 0); this.vel = V(); this.wob = this.life = 0; }
+  /** 重いので、初めて明かりを消したときに読む */
+  load() {
+    this.loading ??= loadSanta(this.g.scene, this.g.lite).then(async (m) => { m.root.visible = true; m.root.position.set(0, -50, 0); await this.g.warm(m.root); m.root.visible = false; this.model = m; }).catch(() => {});
   }
+  /** 当たりをとる場所: そりのサンタと、トナカイ */
+  spots() { const f = V().copy(this.vel).normalize(); return [V(0, 0.65, 0).add(this.pos), V(0, 0.7, 0).add(this.pos).addScaledVector(f, 1.7), V(0, 0.7, 0).add(this.pos).addScaledVector(f, 3.1)]; }
   come() {
     if (this.state !== 'away') return;
+    if (!this.model) { this.load(); this.t = 1; return; }
     const view = this.g.view(), right = V().crossVectors(UP, view), s = this.dir = Math.random() < 0.5 ? 1 : -1;
-    this.pos.copy(right).multiplyScalar(-s * 10).addScaledVector(view, -3.6); this.pos.y = 4.85;
+    this.pos.copy(right).multiplyScalar(-s * 12).addScaledVector(view, -3.6); this.pos.y = 4.5;
     this.vel.copy(right).multiplyScalar(s * 2.1);
-    this.root.rotation.y = Math.atan2(-this.vel.z, this.vel.x);
-    this.state = 'fly'; this.t = 20 / 2.1; this.life = 0; this.gifts = 3; this.wob = 0; this.root.visible = true;
+    this.state = 'fly'; this.t = 23 / 2.1; this.life = 0; this.gifts = 3; this.wob = 0; this.model.root.rotation.y = Math.atan2(-this.vel.z, this.vel.x); this.model.root.visible = true;
   }
   hit() {
-    if (this.state !== 'fly') return; this.wob = 1.6; sfx.hohoho(); this.g.shower(this.pos, this.gifts); this.gifts = 0;
+    if (this.state !== 'fly') return; this.wob = 2.2; sfx.hohoho(); this.g.shower(this.pos, this.gifts); this.gifts = 0;
   }
   step() {
-    if (this.state === 'away') { if (this.g.isNight()) this.t -= STEP; if (this.t < 0) this.come(); return; }
+    if (this.state === 'away') { if (this.g.isNight()) { this.t -= STEP; this.load(); } if (this.t < 0) this.come(); return; }
     this.life += STEP; this.t -= STEP; this.wob = Math.max(0, this.wob - STEP);
     this.pos.addScaledVector(this.vel, STEP);
     if (Math.floor(this.life / 0.42) !== Math.floor((this.life - STEP) / 0.42)) sfx.jingle();
-    for (const b of this.g.balls) { const p = b.body.translation(); if (Math.hypot(p.x - this.pos.x, p.y - this.pos.y - 0.4, p.z - this.pos.z) < 1.0) { this.g.burst(b); this.hit(); break; } }
-    if (this.t < 0) { this.state = 'away'; this.t = rand(35, 60); this.root.visible = false; }
+    for (const b of this.g.balls) { const p = b.body.translation(); if (this.spots().some((c) => c.distanceTo(p) < 0.85)) { this.g.burst(b); this.hit(); break; } }
+    if (this.t < 0) { this.state = 'away'; this.t = rand(35, 60); this.model.root.visible = false; }
   }
-  render() {
+  render(dt) {
     if (this.state === 'away') return;
-    const t = this.life; this.root.position.copy(this.pos); this.root.position.y += Math.sin(t * 1.7) * 0.18;
-    this.root.rotation.z = Math.cos(t * 1.7) * 0.07; this.sled.rotation.z = Math.sin(this.wob * 16) * 0.22 * Math.min(1, this.wob); this.head.rotation.x = Math.sin(this.wob * 20) * 0.4 * Math.min(1, this.wob);
-    this.deer.forEach((d, i) => { d.position.y = Math.sin(t * 5 + i) * 0.06; d.legs.forEach((l, k) => { l.rotation.z = Math.sin(t * 9 + i + (k > 1 ? Math.PI : 0)) * 0.6; }); });
+    this.model.root.position.copy(this.pos); this.model.update({ t: this.life, dt, wob: this.wob, look: this.g.camera.position });
   }
 }
 
@@ -203,7 +181,7 @@ export class Gags {
   step() { this.cat.step(); this.santa.step(); }
 
   render(time, dt) {
-    this.cat.render(time, dt); this.santa.render();
+    this.cat.render(time, dt); this.santa.render(dt);
     const top = this.ornaments.topper, ny = !!top && top.spec.shape === 'mikan' && top.state === 'hung';
     if (ny !== this.newYear) {
       this.newYear = ny; this.mochi.visible = ny; this.tree.pot.visible = !ny;
@@ -247,13 +225,13 @@ export class Gags {
   near(ray, p, R) { return V().copy(p).sub(ray.origin).dot(ray.direction) > 0 && ray.distanceToPoint(p) < R; }
   /** 雪玉の的。サンタなら動きを先読みする */
   aim(ray) {
-    if (this.santa.state !== 'fly' || !this.near(ray, V(0, 0.4, 0).add(this.santa.pos), 1.3)) return null;
+    if (this.santa.state !== 'fly' || !this.santa.spots().some((p) => this.near(ray, p, 1))) return null;
     const T = this.camera.position.distanceTo(this.santa.pos) / 15;
-    return V(0, 0.4, 0).add(this.santa.pos).addScaledVector(this.santa.vel, T);
+    return this.santa.spots().find((p) => this.near(ray, p, 1)).addScaledVector(this.santa.vel, T);
   }
   tap(ray) {
     if (this.cat.state !== 'away' && this.near(ray, V(0, 0.5, 0).add(this.cat.pos), 0.55)) { this.cat.pet(); return true; }
-    if (this.santa.state === 'fly' && this.near(ray, V(0, 0.4, 0).add(this.santa.pos), 0.9)) { this.santa.hit(); return true; }
+    if (this.santa.state === 'fly' && this.santa.spots().some((p) => this.near(ray, p, 0.8))) { this.santa.hit(); return true; }
     return false;
   }
 }
