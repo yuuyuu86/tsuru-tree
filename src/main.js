@@ -223,7 +223,8 @@ resize();
 const hand = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 10, 0));
 const handPos = V(0, 10, 0), handTo = V(0, 10, 0);
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-let tool = 'hand', grab = null, press = null, snap = null, selected = null, shaking = false, shakeSince = 0;
+let tool = 'hand', brush = 0, aim = null, grab = null, // tool: hand つかむ / snow 雪玉 / hang 選んだ飾りをタップで付ける
+  press = null, snap = null, selected = null, shaking = false, shakeSince = 0;
 
 const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.011, 10, 40), new THREE.MeshBasicMaterial({ color: '#fff4d8', depthTest: false, transparent: true }));
 ring.visible = false; ring.renderOrder = 10; scene.add(ring);
@@ -266,6 +267,17 @@ function nearTip(x, y, R = 70) {
     if (d < bd && ornaments.isFree(t)) { bd = d; best = t; }
   }
   return { any, best, ad };
+}
+
+/** タップした場所の空いている枝先。枝から離れた場所なら null、埋まっていれば少し遠くまで探す */
+function tapTip(x, y) {
+  const { best, ad } = nearTip(x, y, 80);
+  return best ?? (ad < 60 ? nearTip(x, y, 170).best : null);
+}
+function hangAt(x, y) {
+  const tip = tapTip(x, y); if (!tip) return false;
+  const p = ornaments.tipPos(tip, V()), o = ornaments.create(plainSpec(shape, dockSize(), brush), p.addScaledVector(V().copy(camera.position).sub(p).normalize(), 0.9));
+  select(null); aim = null; ornaments.flyTo(o, tip); refreshRescue(); save(); return true;
 }
 
 function moveHand(x, y) {
@@ -312,12 +324,13 @@ function clampV(o) { const v = o.body.linvel(), l = Math.hypot(v.x, v.y, v.z); i
 $('stage').addEventListener('pointerdown', (e) => {
   sfx.unlock();
   if (press || (e.pointerType === 'mouse' && e.button !== 0)) { if (press && !press.hit) press.multi = true; return; }
-  press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, hit: tool === 'hand' ? pick(e.clientX, e.clientY) : null };
+  press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, hit: tool !== 'snow' ? pick(e.clientX, e.clientY) : null };
   if (press.hit) { controls.enabled = false; try { dom.setPointerCapture(e.pointerId); } catch {} }
 }, true);
 addEventListener('pointermove', (e) => {
   if (!press || e.pointerId !== press.id) {
-    if (!press && e.pointerType === 'mouse' && e.target === dom) dom.style.cursor = tool === 'snow' ? 'crosshair' : pick(e.clientX, e.clientY) ? 'grab' : '';
+    if (!press && e.pointerType === 'mouse' && e.target === dom && tool === 'hang') { aim = tapTip(e.clientX, e.clientY); dom.style.cursor = aim ? 'copy' : pick(e.clientX, e.clientY) ? 'grab' : ''; } else if (!press && e.pointerType === 'mouse') aim = null;
+    if (!press && e.pointerType === 'mouse' && e.target === dom && tool !== 'hang') dom.style.cursor = tool === 'snow' ? 'crosshair' : pick(e.clientX, e.clientY) ? 'grab' : '';
     return;
   }
   if (!press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) > (touch ? 9 : 5)) { press.moved = true; if (press.hit) startGrab(press.hit, press.x, press.y); }
@@ -331,6 +344,7 @@ function release(e) {
   const r = setRay(e.clientX, e.clientY);
   if (tool === 'snow') return throwSnow(r, gags.aim(r));
   if (!(p.hit && !p.hit.o.prop) && gags.tap(r)) return select(null);
+  if (tool === 'hang' && !p.hit?.o.prop && hangAt(e.clientX, e.clientY)) return;
   if (p.hit && !p.hit.o.prop) { select(p.hit.o); nudge(p.hit.o); } else {
     if (p.hit && !gags.tapPresent(p.hit.o)) p.hit.o.body.applyImpulse({ x: 0, y: p.hit.o.mass * 2.4, z: 0 }, true);
     select(null);
@@ -368,7 +382,7 @@ function shapeButtons(el, onPick) {
   });
   return (cur) => bs.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.id === cur)));
 }
-const markShape = shapeButtons($('shapes'), (id) => { shape = id; shapeTouched = true; markShape(id); });
+const markShape = shapeButtons($('shapes'), (id) => { shape = id; shapeTouched = true; markShape(id); setTool('hang'); });
 markShape(shape);
 const markTag = shapeButtons($('tagShapes'), (id) => {
   if (!selected) return;
@@ -387,7 +401,7 @@ text(() => {
 });
 $('langBox').prepend(icon(Languages)); for (const l in LANGS) $('lang').append(Object.assign(new Option(LANGS[l], l), { lang: l }));
 $('lang').value = lang(); $('lang').onchange = () => setLang($('lang').value);
-// 色と柄の見本。押すと自動で吊るし、引っぱり出すと好きな枝に吊るせる
+// 色と柄の見本。押して選ぶとツリーのタップで付けられ、引っぱり出すと好きな枝に吊るせる
 const swatchBg = STYLES.map((s, i) => (s.pattern ? `url(${base(i).toDataURL()})` : ''));
 function swatches(el, onPick, drag) {
   const bs = STYLES.map((s, i) => {
@@ -401,13 +415,15 @@ function swatches(el, onPick, drag) {
       addEventListener('pointermove', (e) => { if (!start || e.pointerId !== start.id || Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) return; dragged = true; start = null; pullOut(i, e); });
       for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { start = null; });
     }
-    b.onclick = () => { if (!dragged) onPick(i); dragged = false; };
+    b.onclick = (e) => { if (!dragged) onPick(i, e); dragged = false; };
     return b;
   });
   return (cur) => bs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === cur)));
 }
 const dockSize = () => (shape === 'ball' ? 'm' : 's');
-swatches($('swatches'), (i) => {
+const markDock = swatches($('swatches'), (i, e) => {
+  if (e.detail) { const same = tool === 'hang' && brush === i; brush = i; return setTool(same ? 'hand' : 'hang'); }
+  // キーボードではツリーを指せないので、空いている枝へ自動で吊るす
   const o = ornaments.create(plainSpec(shape, dockSize(), i), setRay(innerWidth / 2, innerHeight * 0.92).at(4.5, V()));
   let tip = ornaments.bestTip(viewDir(), o.R);
   if (!tip && ornaments.makeRoom()) tip = ornaments.bestTip(viewDir(), o.R);
@@ -431,7 +447,12 @@ function setLamp(n) { nightTo = n ? 1 : 0; document.body.classList.toggle('night
 $('lamp').onclick = () => setLamp(!nightTo);
 function setSound(on) { sfx.sound.on = on; $('sound').setAttribute('aria-pressed', String(on)); put($('sound'), on ? Volume2 : VolumeX, t(on ? 'mute' : 'unmute')); }
 $('sound').onclick = () => { sfx.unlock(); setSound(!sfx.sound.on); };
-function setTool(t) { tool = t; $('toolHand').setAttribute('aria-checked', String(t === 'hand')); $('toolSnow').setAttribute('aria-checked', String(t === 'snow')); dom.style.cursor = t === 'snow' ? 'crosshair' : ''; if (t === 'snow') { select(null); toast(t('snowHint')); } }
+function setTool(to) {
+  const was = tool; tool = to; aim = null;
+  $('toolHand').setAttribute('aria-checked', String(to === 'hand')); $('toolSnow').setAttribute('aria-checked', String(to === 'snow')); markDock(to === 'hang' ? brush : -1);
+  dom.style.cursor = to === 'snow' ? 'crosshair' : '';
+  if (to !== 'hand') { select(null); if (to !== was) toast(t(to === 'snow' ? 'snowHint' : 'hangHint')); }
+}
 $('toolHand').onclick = () => setTool('hand'); $('toolSnow').onclick = () => setTool('snow');
 
 const shakeOn = (e) => {
@@ -496,7 +517,7 @@ $('tagClose').onclick = () => select(null);
 $('tagRemove').onclick = () => { const o = selected; select(null); if (o) ornaments.remove(o); };
 $('tagImage').onclick = () => $('fileOne').click();
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') select(null);
+  if (e.key === 'Escape') { if (!selected && tool === 'hang') setTool('hand'); select(null); }
   if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { e.preventDefault(); $('tagRemove').onclick(); }
 });
 
@@ -556,7 +577,8 @@ text(() => { $('day').textContent = dayLine(); gags.title = ''; setLamp(nightTo 
 // ---------------------------------------------------------------- シェア
 const visiting = isShared(location.hash);
 let card = null, link = '', xLink = '', linkJob = 0;
-const homeUrl = () => location.origin + location.pathname;
+// リンクカードを読む側は JS を動かさないので、日本語以外で使う人は英語のカードが付いた en/ のアドレスを送る。中身は同じアプリ
+const homeUrl = () => location.origin + location.pathname.replace(/(en\/)?(index\.html)?$/, '') + (lang() === 'ja' ? '' : 'en/');
 $('send').hidden = !navigator.share;
 const XLOGO = [['path', { d: 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z', fill: 'currentColor', stroke: 'none' }]];
 const canCopyPhoto = !touch && !!window.ClipboardItem && !!navigator.clipboard?.write;
@@ -727,8 +749,8 @@ function frame(now) {
   clumps.mesh.count = clumps.list.length;
   clumps.list.forEach((c, i) => { if (!c) { clumps.mesh.setMatrixAt(i, m4.makeScale(0, 0, 0)); return; } tree.pointOn(c.t, c.u, c.o, tmp); clumps.mesh.setMatrixAt(i, m4.compose(tmp, qI, sc.set(c.s, c.s * 0.65, c.s))); });
   clumps.mesh.instanceMatrix.needsUpdate = true;
-  ring.visible = !!snap;
-  if (snap) { ornaments.tipPos(snap, ring.position); ring.quaternion.copy(camera.quaternion); }
+  const mark = snap ?? (press ? null : aim); ring.visible = !!mark;
+  if (mark) { ornaments.tipPos(mark, ring.position); ring.quaternion.copy(camera.quaternion); }
   placeTag();
   composer.render();
 }
@@ -775,4 +797,4 @@ if (import.meta.env.DEV) window.__santa = async (o, cam, look, hide = true) => {
   gags.santa.load(); await gags.santa.loading; const M = gags.santa.model; renderer.setAnimationLoop(null); if (hide) { tree.group.visible = false; props.forEach((p) => { p.group.visible = false; }); ornaments.list.forEach((x) => { x.group.visible = false; }); }
   M.root.visible = true; M.root.position.set(0, 3, 0); M.root.rotation.y = 0; M.root.updateMatrixWorld(true); camera.clearViewOffset(); camera.position.set(...cam); camera.lookAt(...look); const t1 = o.t ?? 1; for (let t = Math.max(0, t1 - 1.5); t <= t1; t += 1 / 60) M.update({ t, dt: 1 / 60, wob: 0, look: camera.position, ...o, ...{ t } }); composer.render(); return 'ok';
 };
-if (import.meta.env.DEV) window.__t = { composer, gags, select, toast, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls, clumps, flakes, burst, shake: (on) => (on ? shakeOn({ preventDefault() {} }) : shakeOff()) };
+if (import.meta.env.DEV) window.__t = { composer, gags, select, toast, setTool, get tool() { return tool; }, homeUrl, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls, clumps, flakes, burst, shake: (on) => (on ? shakeOn({ preventDefault() {} }) : shakeOff()) };
