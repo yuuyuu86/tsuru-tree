@@ -60,6 +60,10 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .line:hover { background: var(--paper-2); }
 
 .rescue { position: fixed; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 92px); height: 40px; padding: 0 16px; margin-left: 0; transform: translateX(-50%); border-radius: 8px; background: var(--paper); color: var(--ink); white-space: nowrap; box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
+.queue { position: fixed; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 88px); display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px); padding: 8px; transform: translateX(-50%); border-radius: 12px; background: var(--paper); color: var(--ink); box-shadow: var(--shadow); line-height: 1.35; font-variant-numeric: tabular-nums; }
+.queue canvas { flex: none; width: 40px; height: 40px; border-radius: 6px; background: var(--paper-2); }
+.queue button { flex: none; height: 40px; padding: 0 12px; border-radius: 6px; background: var(--paper-2); }
+.queue button:hover { color: var(--ink-2); }
 .rescue:active { transform: translateX(-50%) scale(0.97); }
 .toast { position: fixed; left: 50%; top: 28px; padding: 8px 16px; border-radius: 8px; background: var(--ink); color: var(--paper); opacity: 0; transform: translate(-50%, -8px); transition: opacity 0.24s var(--ease), transform 0.24s var(--ease); pointer-events: none; width: max-content; max-width: calc(100vw - 24px); text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
@@ -111,7 +115,7 @@ body.flash::after { opacity: 0.9; transition: none; }
   .tag .shapes { grid-template-columns: repeat(6, 1fr); } .tag .shapes button { font-size: 11px; }
   .tag .swatches { grid-template-columns: repeat(10, 1fr); } .tag .swatches button { height: 32px; }
   .tagged .dock { opacity: 0; pointer-events: none; }
-  .toast { top: 100px; } .rescue { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 188px); }
+  .toast { top: 100px; } .rescue { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 188px); } .queue { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 184px); }
   .visiting .rescue { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 80px); }
 }
 @media (prefers-reduced-motion: reduce) { button, .toast, .loading, body::after { transition: none; } }

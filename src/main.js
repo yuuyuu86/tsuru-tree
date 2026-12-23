@@ -275,9 +275,34 @@ function tapTip(x, y) {
   return best ?? (ad < 60 ? nearTip(x, y, 170).best : null);
 }
 function hangAt(x, y) {
-  const tip = tapTip(x, y); if (!tip) return false;
-  const p = ornaments.tipPos(tip, V()), o = ornaments.create(plainSpec(shape, dockSize(), brush), p.addScaledVector(V().copy(camera.position).sub(p).normalize(), 0.9));
-  select(null); aim = null; ornaments.flyTo(o, tip); refreshRescue(); save(); return true;
+  let tip = tapTip(x, y);
+  if (!tip && queue.length && nearTip(x, y).ad < 60 && ornaments.makeRoom()) tip = tapTip(x, y);
+  if (!tip) return false;
+  const img = queue.shift(), p = ornaments.tipPos(tip, V());
+  const o = ornaments.create(img ? imageSpec(img) : plainSpec(shape, dockSize(), brush), p.addScaledVector(V().copy(camera.position).sub(p).normalize(), 0.9));
+  select(null); aim = null; ornaments.flyTo(o, tip);
+  if (img) { ornaments.clearAround(tip, o.R, viewDir()); if (!queue.length && !loading) setTool('hand'); showQueue(); }
+  refreshRescue(); save(); return true;
+}
+
+// 選んだ画像は列に並べ、ツリーをタップするたびに先頭から1枚ずつ付ける。途中でやめたら残りは空いた枝へ自動で吊るす
+const queue = []; let loading = 0;
+const imageSpec = (img) => ({ shape: !shapeTouched && img.alpha ? 'cutout' : shape, size: 'm', img: img.id });
+function hangAuto(img, delay = 0) {
+  const R = 0.24; let tip;
+  while (!(tip = ornaments.bestTip(viewDir(), R))) if (!ornaments.makeRoom()) break;
+  const o = ornaments.create(imageSpec(img), setRay(innerWidth / 2, innerHeight * 0.92).at(4.5, V()));
+  if (tip) { ornaments.flyTo(o, tip, delay); ornaments.clearAround(tip, R, viewDir()); } else toast(t('full'));
+}
+function flushQueue() {
+  if (!queue.length) return;
+  queue.splice(0).forEach((img, i) => hangAuto(img, i * 0.06)); showQueue(); refreshRescue(); save();
+}
+function showQueue() {
+  const n = queue.length; $('queue').hidden = !n; if (!n) return;
+  const c = queue[0].canvas, g = $('queueImg').getContext('2d'), k = Math.max(80 / c.width, 80 / c.height);
+  g.clearRect(0, 0, 80, 80); g.drawImage(c, 40 - c.width * k / 2, 40 - c.height * k / 2, c.width * k, c.height * k);
+  $('queueText').textContent = t('queue', n); $('queueAuto').textContent = t('queueAuto');
 }
 
 function moveHand(x, y) {
@@ -422,7 +447,7 @@ function swatches(el, onPick, drag) {
 }
 const dockSize = () => (shape === 'ball' ? 'm' : 's');
 const markDock = swatches($('swatches'), (i, e) => {
-  if (e.detail) { const same = tool === 'hang' && brush === i; brush = i; return setTool(same ? 'hand' : 'hang'); }
+  if (e.detail) { const same = tool === 'hang' && !queue.length && brush === i; brush = i; return setTool(same ? 'hand' : 'hang', false); }
   // キーボードではツリーを指せないので、空いている枝へ自動で吊るす
   const o = ornaments.create(plainSpec(shape, dockSize(), i), setRay(innerWidth / 2, innerHeight * 0.92).at(4.5, V()));
   let tip = ornaments.bestTip(viewDir(), o.R);
@@ -447,11 +472,12 @@ function setLamp(n) { nightTo = n ? 1 : 0; document.body.classList.toggle('night
 $('lamp').onclick = () => setLamp(!nightTo);
 function setSound(on) { sfx.sound.on = on; $('sound').setAttribute('aria-pressed', String(on)); put($('sound'), on ? Volume2 : VolumeX, t(on ? 'mute' : 'unmute')); }
 $('sound').onclick = () => { sfx.unlock(); setSound(!sfx.sound.on); };
-function setTool(to) {
+function setTool(to, images = to === 'hang' && queue.length > 0) {
+  if (!images) flushQueue();
   const was = tool; tool = to; aim = null;
-  $('toolHand').setAttribute('aria-checked', String(to === 'hand')); $('toolSnow').setAttribute('aria-checked', String(to === 'snow')); markDock(to === 'hang' ? brush : -1);
+  $('toolHand').setAttribute('aria-checked', String(to === 'hand')); $('toolSnow').setAttribute('aria-checked', String(to === 'snow')); markDock(to === 'hang' && !images ? brush : -1);
   dom.style.cursor = to === 'snow' ? 'crosshair' : '';
-  if (to !== 'hand') { select(null); if (to !== was) toast(t(to === 'snow' ? 'snowHint' : 'hangHint')); }
+  if (to !== 'hand') { select(null); if (to !== was && !images) toast(t(to === 'snow' ? 'snowHint' : 'hangHint')); }
 }
 $('toolHand').onclick = () => setTool('hand'); $('toolSnow').onclick = () => setTool('snow');
 
@@ -473,7 +499,7 @@ function toast(s) { $('toast').textContent = s; $('toast').classList.add('on'); 
 
 function refreshRescue() {
   const n = ornaments.loose().length, b = $('rescue');
-  b.hidden = !n || !!grab || (!!selected && innerWidth < 1000);
+  b.hidden = !n || !!grab || !!queue.length || (!!selected && innerWidth < 1000);
   if (n) b.textContent = t('rescue', n);
 }
 $('rescue').onclick = () => {
@@ -533,24 +559,24 @@ async function addFiles(files, at) {
   if (visiting) return;
   const list = [...files].filter((f) => f.type.startsWith('image/') || /\.(heic|heif|avif|png|jpe?g|webp|gif|svg)$/i.test(f.name));
   if (!list.length) return toast(t('notImg'));
-  let fail = 0, n = 0;
+  let fail = 0, n = 0; loading++;
   for (const f of list) {
     try {
       const img = await importImage(f);
-      const spec = { shape: !shapeTouched && img.alpha ? 'cutout' : shape, size: 'm', img: img.id };
-      let tip = at && n === 0 ? nearTip(at.x, at.y, 110).best : null;
-      const R = 0.24;
-      while (!(tip ||= ornaments.bestTip(viewDir(), R))) if (!ornaments.makeRoom()) break;
-      const w = at ? { x: at.x, y: at.y } : { x: innerWidth / 2, y: innerHeight * 0.92 };
-      const o = ornaments.create(spec, setRay(w.x, w.y).at(4.5, V()));
-      if (tip) { ornaments.flyTo(o, tip, n * 0.06); ornaments.clearAround(tip, R, viewDir()); } else toast(t('full'));
+      const tip = at && n === 0 ? nearTip(at.x, at.y, 110).best : null;
+      if (at) { // ドロップは落とした枝へ。2枚目からは自動
+        if (tip) { const o = ornaments.create(imageSpec(img), setRay(at.x, at.y).at(4.5, V())); ornaments.flyTo(o, tip); ornaments.clearAround(tip, 0.24, viewDir()); } else hangAuto(img, n * 0.06);
+      } else if (n && tool !== 'hang') hangAuto(img); // 読み込み中にほかの道具へ移った
+      else { if (tool === 'hang' && !queue.length) markDock(-1); queue.push(img); if (tool !== 'hang') setTool('hang', true); showQueue(); refreshRescue(); }
       n++;
       await new Promise((r) => setTimeout(r, 30));
     } catch { fail++; }
   }
+  loading--; if (!at && !queue.length && !loading && n && tool === 'hang') setTool('hand');
   if (fail) toast(t('failN', fail));
   save();
 }
+$('queueAuto').onclick = () => setTool('hand'); text(showQueue);
 $('pick').onclick = () => { sfx.unlock(); $('file').click(); };
 $('file').onchange = (e) => { addFiles(e.target.files); e.target.value = ''; };
 $('fileOne').onchange = async (e) => {
@@ -607,6 +633,7 @@ async function makeLink() {
   $('dropX').hidden = !over; $('dropX').textContent = t('xOver', over); $('copy').disabled = $('postX').disabled = false;
 }
 $('share').onclick = async () => {
+  if (queue.length) setTool('hand');
   sfx.unlock(); sfx.shutter(); select(null); card = null;
   const c = snapshot();
   document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 60);
@@ -690,6 +717,7 @@ function place(data) {
 }
 $('reset').onclick = () => {
   if (!confirm(t('resetAsk'))) return;
+  queue.length = 0; showQueue(); setTool('hand');
   select(null); [...ornaments.list].forEach((o) => ornaments.remove(o, true)); clumps.list.length = clumps.next = 0; gags.restorePresents();
   defaults(); refreshRescue(); save();
 };
@@ -797,4 +825,4 @@ if (import.meta.env.DEV) window.__santa = async (o, cam, look, hide = true) => {
   gags.santa.load(); await gags.santa.loading; const M = gags.santa.model; renderer.setAnimationLoop(null); if (hide) { tree.group.visible = false; props.forEach((p) => { p.group.visible = false; }); ornaments.list.forEach((x) => { x.group.visible = false; }); }
   M.root.visible = true; M.root.position.set(0, 3, 0); M.root.rotation.y = 0; M.root.updateMatrixWorld(true); camera.clearViewOffset(); camera.position.set(...cam); camera.lookAt(...look); const t1 = o.t ?? 1; for (let t = Math.max(0, t1 - 1.5); t <= t1; t += 1 / 60) M.update({ t, dt: 1 / 60, wob: 0, look: camera.position, ...o, ...{ t } }); composer.render(); return 'ok';
 };
-if (import.meta.env.DEV) window.__t = { composer, gags, select, toast, setTool, get tool() { return tool; }, homeUrl, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls, clumps, flakes, burst, shake: (on) => (on ? shakeOn({ preventDefault() {} }) : shakeOff()) };
+if (import.meta.env.DEV) window.__t = { composer, gags, select, toast, setTool, queue, get tool() { return tool; }, homeUrl, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls, clumps, flakes, burst, shake: (on) => (on ? shakeOn({ preventDefault() {} }) : shakeOff()) };
