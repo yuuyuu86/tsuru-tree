@@ -13,7 +13,7 @@ import { Tree, TREE } from './tree.js';
 import { Ornaments, TOP } from './ornaments.js';
 import { decode, pattern, toBlob, hasAlpha } from './images.js';
 import { STYLES, BALL_R, base, plainSpec, sizeOf } from './decor.js';
-import { encode, parse, isShared } from './share.js';
+import { encode, parse, isShared, X_LIMIT } from './share.js';
 import * as store from './store.js';
 import * as sfx from './audio.js';
 import { Gags, dayLine } from './gags.js';
@@ -572,11 +572,11 @@ function snapshot() {
 }
 async function makeLink() {
   const job = ++linkJob; link = xLink = ''; $('copy').disabled = $('postX').disabled = true;
-  const h = visiting ? location.hash : await encode(ornaments.serialize(), ornaments.images, $('withImages').checked);
-  // Xの投稿欄は長いリンクを受けつけないので、画像を抜いた短いほうを使う
-  const short = await encode(ornaments.serialize(), ornaments.images, false);
+  const pics = visiting || $('withImages').checked, data = ornaments.serialize(), room = X_LIMIT - homeUrl().length;
+  const [h, x] = await Promise.all([visiting ? { hash: location.hash } : encode(data, ornaments.images, pics), visiting && location.hash.length <= room ? { hash: location.hash, dropped: 0 } : encode(data, ornaments.images, pics, room)]);
   if (job !== linkJob) return;
-  link = homeUrl() + h; xLink = homeUrl() + short; $('copy').disabled = $('postX').disabled = false;
+  link = homeUrl() + h.hash; xLink = homeUrl() + x.hash; const over = pics ? x.dropped : 0;
+  $('dropX').hidden = !over; $('dropX').textContent = `多すぎる分の${over}枚は、Xでは無地になります`; $('copy').disabled = $('postX').disabled = false;
 }
 $('share').onclick = async () => {
   sfx.unlock(); sfx.shutter(); select(null); card = null;
