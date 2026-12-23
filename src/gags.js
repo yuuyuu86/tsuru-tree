@@ -5,6 +5,7 @@ import { TOP } from './ornaments.js';
 import { loadCat } from './cat.js';
 import { loadSanta } from './santa.js';
 import * as sfx from './audio.js';
+import { t } from './i18n.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -17,12 +18,12 @@ function part(parent, geo, mat, x = 0, y = 0, z = 0) {
 /** 今日の日付のひとこと */
 export function dayLine(d = new Date()) {
   const m = d.getMonth() + 1, day = d.getDate();
-  if (m === 12 && day === 25) return '今日はクリスマス';
-  if (m === 12 && day === 24) return '今夜はクリスマスイブ';
-  if (m === 12 && day > 25) return `もう${day}日ですが、飾っておきましょう`;
-  if (m === 1 && day <= 7) return '年が明けても、飾っておきましょう';
+  if (m === 12 && day === 25) return t('xmas');
+  if (m === 12 && day === 24) return t('eve');
+  if (m === 12 && day > 25) return t('late', day);
+  if (m === 1 && day <= 7) return t('jan');
   const days = Math.round((new Date(d.getFullYear(), 11, 24) - new Date(d.getFullYear(), d.getMonth(), day)) / 864e5);
-  return `イブまであと${days}日`;
+  return t('days', days);
 }
 
 // ---------------------------------------------------------------- 猫
@@ -185,9 +186,9 @@ export class Gags {
     const top = this.ornaments.topper, ny = !!top && top.spec.shape === 'mikan' && top.state === 'hung';
     if (ny !== this.newYear) {
       this.newYear = ny; this.mochi.visible = ny; this.tree.pot.visible = !ny;
-      if (ny && this.ready()) { sfx.koto(); this.toast('気の早い鏡餅になりました'); }
+      if (ny && this.ready()) { sfx.koto(); this.toast(t('mochi')); }
     }
-    const bare = !this.ornaments.list.some((o) => o.state !== 'loose'), title = ny ? '正月ツリー' : bare ? 'ただの木' : 'つるツリー';
+    const bare = !this.ornaments.list.some((o) => o.state !== 'loose'), title = t(ny ? 'newYear' : bare ? 'bare' : 'title');
     if (title !== this.title) { this.title = title; this.setTitle(title); }
   }
 
@@ -199,8 +200,8 @@ export class Gags {
     o.body.setEnabled(false); o.group.visible = false; this.opened++;
     this.confetti(p); sfx.pop();
     const hasMikan = this.ornaments.list.some((x) => x.spec.shape === 'mikan');
-    if (!hasMikan) { this.spawn({ shape: 'mikan', r: 0.17, own: 1 }, p, V(0, 4.6, 0)); this.toast('みかんが出てきました'); }
-    else if (this.cat.come()) this.toast('においにつられて猫が来ます');
+    if (!hasMikan) { this.spawn({ shape: 'mikan', r: 0.17, own: 1 }, p, V(0, 4.6, 0)); this.toast(t('mikan')); }
+    else if (this.cat.come()) this.toast(t('cat'));
     else for (let i = 0; i < 3; i++) this.spawn({ shape: 'plain', r: rand(0.1, 0.14), style: Math.floor(Math.random() * 7) }, p, V(rand(-1, 1), 4.4, rand(-1, 1)));
     this.changed();
     return true;
@@ -218,7 +219,7 @@ export class Gags {
       const spec = imgs.length ? { shape: 'box', size: 's', img: imgs[Math.floor(Math.random() * imgs.length)] } : { shape: 'plain', r: 0.13, style: [1, 4, 5][i % 3] };
       this.spawn(spec, V(p.x + rand(-0.4, 0.4), p.y - 0.4 - i * 0.35, p.z + rand(-0.3, 0.3)), V(rand(-0.6, 0.6), 0.5, rand(0, 0.8)));
     }
-    this.toast('サンタが落とし物をしました'); this.changed();
+    this.toast(t('santa')); this.changed();
   }
   restorePresents() { for (const o of this.props) if (!o.body.isEnabled()) { o.body.setEnabled(true); o.group.visible = true; o.taps = 0; } }
 

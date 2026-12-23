@@ -7,7 +7,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { createElement, ImagePlus, Hand, Snowflake, Lightbulb, LightbulbOff, Volume2, VolumeX, Share2, Link, Send, Download, TreePine, Trash2, X, RotateCcw } from 'lucide';
+import { createElement, Languages, ImagePlus, Hand, Snowflake, Lightbulb, LightbulbOff, Volume2, VolumeX, Share2, Link, Send, Download, TreePine, Trash2, X, RotateCcw } from 'lucide';
 import { RAPIER, STEP, GROUPS, createWorld } from './physics.js';
 import { Tree, TREE } from './tree.js';
 import { Ornaments, TOP } from './ornaments.js';
@@ -17,6 +17,7 @@ import { encode, parse, isShared, X_LIMIT } from './share.js';
 import * as store from './store.js';
 import * as sfx from './audio.js';
 import { Gags, dayLine } from './gags.js';
+import { t, text, lang, setLang, LANGS } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -350,19 +351,19 @@ controls.target.copy(target); resize(); controls.update();
 const icon = (I) => createElement(I, { width: 18, height: 18, 'stroke-width': 1.5, 'aria-hidden': 'true' });
 const put = (el, I, label, text) => { el.replaceChildren(icon(I)); if (text) el.append(Object.assign(document.createElement('span'), { textContent: text })); if (!text) { el.setAttribute('aria-label', label); el.title = label; } };
 const SHAPES = [
-  ['ball', 'ボール', '<circle cx="12" cy="14" r="7"/><path d="M12 7V3M10.5 7h3"/>'],
-  ['photo', 'チェキ', '<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M7.5 6.5h9v9h-9z"/>'],
-  ['medal', 'メダル', '<circle cx="12" cy="13" r="8"/><circle cx="12" cy="13" r="5.2"/><path d="M12 5V2.5"/>'],
-  ['box', 'はこ', '<rect x="4.5" y="9" width="15" height="12" rx="1.5"/><path d="M12 9v12M12 9C9 9 7 7.8 7.6 5.8 8.3 3.8 11.400 5 12 9c.6-4 3.700-5.200 4.400-3.200C17 7.800 15 9 12 9"/>'],
-  ['star', 'ほし', '<path d="m12 3.500 2.700 5.600 6.100.8-4.500 4.200 1.100 6.100L12 17.300l-5.400 2.900 1.100-6.100-4.500-4.200 6.100-.8z"/>'],
-  ['cutout', 'アクキー', '<path d="M12 6.500c4.500 0 7 2.500 7 6.200S16 20.500 12 20.500 5 16.500 5 12.700s2.500-6.200 7-6.200z" stroke-dasharray="2.600 2.200"/><circle cx="12" cy="4" r="1.500"/><circle cx="12" cy="13.500" r="3"/>'],
+  ['ball', '<circle cx="12" cy="14" r="7"/><path d="M12 7V3M10.5 7h3"/>'],
+  ['photo', '<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M7.5 6.5h9v9h-9z"/>'],
+  ['medal', '<circle cx="12" cy="13" r="8"/><circle cx="12" cy="13" r="5.2"/><path d="M12 5V2.5"/>'],
+  ['box', '<rect x="4.5" y="9" width="15" height="12" rx="1.5"/><path d="M12 9v12M12 9C9 9 7 7.8 7.6 5.8 8.3 3.8 11.400 5 12 9c.6-4 3.700-5.200 4.400-3.200C17 7.800 15 9 12 9"/>'],
+  ['star', '<path d="m12 3.500 2.700 5.600 6.100.8-4.500 4.200 1.100 6.100L12 17.300l-5.400 2.900 1.100-6.100-4.500-4.200 6.100-.8z"/>'],
+  ['cutout', '<path d="M12 6.500c4.500 0 7 2.500 7 6.200S16 20.500 12 20.500 5 16.500 5 12.700s2.500-6.200 7-6.200z" stroke-dasharray="2.600 2.200"/><circle cx="12" cy="4" r="1.500"/><circle cx="12" cy="13.500" r="3"/>'],
 ];
 let shape = 'ball', shapeTouched = false;
 function shapeButtons(el, onPick) {
-  const bs = SHAPES.map(([id, name, d]) => {
+  const bs = SHAPES.map(([id, d], i) => {
     const b = document.createElement('button');
     b.setAttribute('role', 'radio'); b.dataset.id = id;
-    b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${d}</svg><span>${name}</span>`;
+    b.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${d}</svg><span></span>`; text(() => { b.lastChild.textContent = t('shapes')[i]; });
     b.onclick = () => onPick(id); el.append(b); return b;
   });
   return (cur) => bs.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.id === cur)));
@@ -374,19 +375,24 @@ const markTag = shapeButtons($('tagShapes'), (id) => {
   const s = selected.spec;
   select(ornaments.rebuild(selected, s.img ? { shape: id } : { whole: plainSpec(id, sizeOf(s), s.style ?? 0) }));
 });
-const sizeBtns = [['s', '小'], ['m', '中'], ['l', '大']].map(([id, t]) => {
-  const b = Object.assign(document.createElement('button'), { textContent: t }); b.setAttribute('role', 'radio');
+const sizeBtns = ['s', 'm', 'l'].map((id, i) => {
+  const b = Object.assign(document.createElement('button')); text(() => { b.textContent = t('sizes')[i]; }); b.setAttribute('role', 'radio');
   b.onclick = () => selected && select(ornaments.rebuild(selected, selected.spec.shape === 'plain' ? { r: BALL_R[id], own: 1 } : selected.spec.shape === 'mikan' ? { r: { s: 0.13, m: 0.17, l: 0.24 }[id] } : { size: id }));
   $('tagSizes').append(b); return [id, b];
 });
-put($('pick'), ImagePlus, '', '画像を吊るす'); put($('toolHand'), Hand, '', 'つかむ'); put($('toolSnow'), Snowflake, '', '雪玉');
-put($('reset'), RotateCcw, '最初のツリーに戻す'); put($('share'), Share2, '', 'シェア');
+text(() => {
+  put($('pick'), ImagePlus, '', t('pick')); put($('toolHand'), Hand, '', t('hand')); put($('toolSnow'), Snowflake, '', t('snow')); put($('reset'), RotateCcw, t('reset')); put($('share'), Share2, '', t('share'));
+  for (const [id, k] of [['toolHand', 'hand'], ['toolSnow', 'snow'], ['share', 'share']]) { $(id).setAttribute('aria-label', t(k)); $(id).title = t(k); } // 狭い画面では文字が隠れる
+  $('lang').setAttribute('aria-label', t('lang')); $('langBox').title = t('lang'); $('lead').textContent = t('lead'); $('shareImg').alt = t('photoAlt');
+});
+$('langBox').prepend(icon(Languages)); for (const l in LANGS) $('lang').append(Object.assign(new Option(LANGS[l], l), { lang: l }));
+$('lang').value = lang(); $('lang').onchange = () => setLang($('lang').value);
 // 色と柄の見本。押すと自動で吊るし、引っぱり出すと好きな枝に吊るせる
 const swatchBg = STYLES.map((s, i) => (s.pattern ? `url(${base(i).toDataURL()})` : ''));
 function swatches(el, onPick, drag) {
   const bs = STYLES.map((s, i) => {
     const b = document.createElement('button'), dot = document.createElement('i');
-    b.title = s.name; b.setAttribute('aria-label', drag ? `${s.name}の飾りを吊るす` : s.name);
+    text(() => { const c = t('colors')[i]; b.title = c; b.setAttribute('aria-label', drag ? t('hangColor', c) : c); });
     if (s.pattern) dot.style.backgroundImage = swatchBg[i]; else dot.style.backgroundColor = s.color;
     b.append(dot); el.append(b);
     let start = null, dragged = false;
@@ -405,7 +411,7 @@ swatches($('swatches'), (i) => {
   const o = ornaments.create(plainSpec(shape, dockSize(), i), setRay(innerWidth / 2, innerHeight * 0.92).at(4.5, V()));
   let tip = ornaments.bestTip(viewDir(), o.R);
   if (!tip && ornaments.makeRoom()) tip = ornaments.bestTip(viewDir(), o.R);
-  if (tip) { ornaments.flyTo(o, tip); ornaments.clearAround(tip, o.R, viewDir()); } else toast('枝がいっぱいです');
+  if (tip) { ornaments.flyTo(o, tip); ornaments.clearAround(tip, o.R, viewDir()); } else toast(t('full'));
   refreshRescue(); save();
 }, true);
 function pullOut(i, e) {
@@ -419,14 +425,13 @@ const markSwatch = swatches($('tagSwatches'), (i) => {
   if (!selected) return; const s = selected.spec;
   select(ornaments.rebuild(selected, { whole: plainSpec(s.shape === 'mikan' ? 'ball' : s.shape, sizeOf(s), i) }));
 });
-put($('tagRemove'), Trash2, 'この飾りを消す'); put($('tagClose'), X, '閉じる');
-$('shake').textContent = 'ゆらす'; $('shake').title = '押しつづけると飾りが落ちます';
+text(() => { put($('tagRemove'), Trash2, t('remove')); put($('tagClose'), X, t('close')); $('shake').textContent = t('shake'); $('shake').title = t('shakeHint'); });
 
-function setLamp(n) { nightTo = n ? 1 : 0; document.body.classList.toggle('night', n); $('lamp').setAttribute('aria-pressed', String(n)); put($('lamp'), n ? LightbulbOff : Lightbulb, n ? '部屋の明かりをつける' : '部屋の明かりを消す'); try { localStorage.tsuruNight = n ? 1 : ''; } catch {} }
+function setLamp(n) { nightTo = n ? 1 : 0; document.body.classList.toggle('night', n); $('lamp').setAttribute('aria-pressed', String(n)); put($('lamp'), n ? LightbulbOff : Lightbulb, t(n ? 'lampOn' : 'lampOff')); try { localStorage.tsuruNight = n ? 1 : ''; } catch {} }
 $('lamp').onclick = () => setLamp(!nightTo);
-function setSound(on) { sfx.sound.on = on; $('sound').setAttribute('aria-pressed', String(on)); put($('sound'), on ? Volume2 : VolumeX, on ? '音を消す' : '音を出す'); }
+function setSound(on) { sfx.sound.on = on; $('sound').setAttribute('aria-pressed', String(on)); put($('sound'), on ? Volume2 : VolumeX, t(on ? 'mute' : 'unmute')); }
 $('sound').onclick = () => { sfx.unlock(); setSound(!sfx.sound.on); };
-function setTool(t) { tool = t; $('toolHand').setAttribute('aria-checked', String(t === 'hand')); $('toolSnow').setAttribute('aria-checked', String(t === 'snow')); dom.style.cursor = t === 'snow' ? 'crosshair' : ''; if (t === 'snow') { select(null); toast('ツリーをタップすると雪玉を投げます'); } }
+function setTool(t) { tool = t; $('toolHand').setAttribute('aria-checked', String(t === 'hand')); $('toolSnow').setAttribute('aria-checked', String(t === 'snow')); dom.style.cursor = t === 'snow' ? 'crosshair' : ''; if (t === 'snow') { select(null); toast(t('snowHint')); } }
 $('toolHand').onclick = () => setTool('hand'); $('toolSnow').onclick = () => setTool('snow');
 
 const shakeOn = (e) => {
@@ -448,7 +453,7 @@ function toast(s) { $('toast').textContent = s; $('toast').classList.add('on'); 
 function refreshRescue() {
   const n = ornaments.loose().length, b = $('rescue');
   b.hidden = !n || !!grab || (!!selected && innerWidth < 1000);
-  if (n) b.textContent = `落ちた飾り ${n}個を吊るしなおす`;
+  if (n) b.textContent = t('rescue', n);
 }
 $('rescue').onclick = () => {
   sfx.unlock(); select(null);
@@ -466,7 +471,7 @@ function select(o) {
   markTag(s.shape === 'plain' ? 'ball' : s.shape); markSwatch(s.img ? -1 : s.style);
   const cur = s.shape === 'mikan' ? (s.r < 0.15 ? 's' : s.r < 0.2 ? 'm' : 'l') : sizeOf(s);
   sizeBtns.forEach(([id, b]) => b.setAttribute('aria-checked', String(id === cur)));
-  $('tagImage').textContent = s.img ? '画像を変える' : '画像を入れる';
+  $('tagImage').textContent = t(s.img ? 'changeImg' : 'addImg');
   placeTag(true);
 }
 const tagP = { x: 0, y: 0 }, ts = V();
@@ -500,13 +505,13 @@ const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 async function importImage(file) {
   const c = await decode(file), alpha = hasAlpha(c), id = `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
   const rec = ornaments.addImage(id, c, aniso);
-  toBlob(c, alpha ? 'image/png' : 'image/jpeg', 0.9).then((b) => store.putImage(id, b)).catch(() => toast('この端末には保存できませんでした'));
+  toBlob(c, alpha ? 'image/png' : 'image/jpeg', 0.9).then((b) => store.putImage(id, b)).catch(() => toast(t('noStore')));
   return rec;
 }
 async function addFiles(files, at) {
   if (visiting) return;
   const list = [...files].filter((f) => f.type.startsWith('image/') || /\.(heic|heif|avif|png|jpe?g|webp|gif|svg)$/i.test(f.name));
-  if (!list.length) return toast('画像ファイルを選んでください');
+  if (!list.length) return toast(t('notImg'));
   let fail = 0, n = 0;
   for (const f of list) {
     try {
@@ -517,12 +522,12 @@ async function addFiles(files, at) {
       while (!(tip ||= ornaments.bestTip(viewDir(), R))) if (!ornaments.makeRoom()) break;
       const w = at ? { x: at.x, y: at.y } : { x: innerWidth / 2, y: innerHeight * 0.92 };
       const o = ornaments.create(spec, setRay(w.x, w.y).at(4.5, V()));
-      if (tip) { ornaments.flyTo(o, tip, n * 0.06); ornaments.clearAround(tip, R, viewDir()); } else toast('枝がいっぱいです');
+      if (tip) { ornaments.flyTo(o, tip, n * 0.06); ornaments.clearAround(tip, R, viewDir()); } else toast(t('full'));
       n++;
       await new Promise((r) => setTimeout(r, 30));
     } catch { fail++; }
   }
-  if (fail) toast(`${fail}枚は読み込めませんでした`);
+  if (fail) toast(t('failN', fail));
   save();
 }
 $('pick').onclick = () => { sfx.unlock(); $('file').click(); };
@@ -532,7 +537,7 @@ $('fileOne').onchange = async (e) => {
   try {
     const img = await importImage(f);
     if (!o.dead) select(ornaments.rebuild(o, { img: img.id, shape: o.spec.shape === 'plain' || o.spec.shape === 'mikan' ? 'ball' : o.spec.shape, size: o.spec.size || 'm' }));
-  } catch { toast('この画像は読み込めませんでした'); }
+  } catch { toast(t('fail1')); }
 };
 let dragDepth = 0;
 const isFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
@@ -546,18 +551,19 @@ addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]
 // ---------------------------------------------------------------- 小ネタ
 const gags = new Gags({ lite, warm: (o) => renderer.compileAsync(o, camera, scene), scene, world, tree, ornaments, props, camera, balls, burst, confetti, toast, view: () => viewDir(), isNight: () => nightTo === 1, ready: () => ready,
   setTitle: (s) => { document.querySelector('.brand h1').textContent = s; }, changed: () => { refreshRescue(); save(); } });
-$('day').textContent = dayLine();
+text(() => { $('day').textContent = dayLine(); gags.title = ''; setLamp(nightTo === 1); setSound(sfx.sound.on); refreshRescue(); if (selected) $('tagImage').textContent = t(selected.spec.img ? 'changeImg' : 'addImg'); });
 
 // ---------------------------------------------------------------- シェア
 const visiting = isShared(location.hash);
 let card = null, link = '', xLink = '', linkJob = 0;
 const homeUrl = () => location.origin + location.pathname;
-put($('copy'), Link, '', 'リンクをコピー'); put($('photo'), Download, '', '写真を保存'); put($('send'), Send, '', 'アプリで送る'); put($('shareClose'), X, '閉じる');
 $('send').hidden = !navigator.share;
 const XLOGO = [['path', { d: 'M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z', fill: 'currentColor', stroke: 'none' }]];
-put($('postX'), XLOGO, '', 'Xに投稿');
 const canCopyPhoto = !touch && !!window.ClipboardItem && !!navigator.clipboard?.write;
-$('hintX').textContent = canCopyPhoto ? '写真もコピーします。投稿画面で貼り付けてください' : navigator.share ? '写真も付けるときは「アプリで送る」から' : '写真は保存してから投稿画面で付けてください';
+text(() => {
+  put($('copy'), Link, '', t('copy')); put($('photo'), Download, '', t('photo')); put($('send'), Send, '', t('send')); put($('shareClose'), X, t('close')); put($('postX'), XLOGO, '', t('postX'));
+  $('hintX').textContent = t(canCopyPhoto ? 'xCopy' : navigator.share ? 'xSend' : 'xSave');
+});
 
 /** いまの見た目を 4:5 の写真に切り出す */
 function snapshot() {
@@ -576,7 +582,7 @@ async function makeLink() {
   const [h, x] = await Promise.all([visiting ? { hash: location.hash } : encode(data, ornaments.images, pics), visiting && location.hash.length <= room ? { hash: location.hash, dropped: 0 } : encode(data, ornaments.images, pics, room)]);
   if (job !== linkJob) return;
   link = homeUrl() + h.hash; xLink = homeUrl() + x.hash; const over = pics ? x.dropped : 0;
-  $('dropX').hidden = !over; $('dropX').textContent = `多すぎる分の${over}枚は、Xでは無地になります`; $('copy').disabled = $('postX').disabled = false;
+  $('dropX').hidden = !over; $('dropX').textContent = t('xOver', over); $('copy').disabled = $('postX').disabled = false;
 }
 $('share').onclick = async () => {
   sfx.unlock(); sfx.shutter(); select(null); card = null;
@@ -585,7 +591,7 @@ $('share').onclick = async () => {
   $('shareImg').src = c.toDataURL('image/jpeg', 0.85);
   $('imageOpt').hidden = visiting || !ornaments.list.some((o) => o.spec.img);
   $('sharePanel').showModal(); $('copy').focus({ preventScroll: true });
-  makeLink().catch(() => toast('リンクを作れませんでした'));
+  makeLink().catch(() => toast(t('linkFail')));
   card = new File([await toBlob(c)], 'tsuru-tree.png', { type: 'image/png' });
 };
 $('withImages').onchange = () => makeLink();
@@ -595,10 +601,10 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(link); } catch {
     const t = Object.assign(document.createElement('textarea'), { value: link }); $('sharePanel').append(t); t.select(); document.execCommand('copy'); t.remove();
   }
-  put($('copy'), Link, '', 'コピーしました'); setTimeout(() => put($('copy'), Link, '', 'リンクをコピー'), 1800);
+  put($('copy'), Link, '', t('copied')); setTimeout(() => put($('copy'), Link, '', t('copy')), 1800);
 };
 $('postX').onclick = async () => {
-  const url = `https://x.com/intent/post?${new URLSearchParams({ text: 'ツリーを飾りました #つるツリー', url: xLink })}`;
+  const url = `https://x.com/intent/post?${new URLSearchParams({ text: `${t('post')} ${t('tagX')}`, url: xLink })}`;
   // 写真のコピーは、新しいタブに移る前に済ませる
   if (canCopyPhoto && card) { try { await Promise.race([navigator.clipboard.write([new ClipboardItem({ 'image/png': card })]), new Promise((ok) => setTimeout(ok, 700))]); } catch {} }
   open(url, '_blank', 'noopener');
@@ -609,8 +615,8 @@ $('photo').onclick = () => {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 $('send').onclick = async () => {
-  const text = 'ツリーを飾りました', files = card ? [card] : [];
-  try { await navigator.share(files.length && navigator.canShare?.({ files, text, url: link }) ? { files, text, url: link } : { text, url: link }); } catch {}
+  const say = t('post'), files = card ? [card] : [];
+  try { await navigator.share(files.length && navigator.canShare?.({ files, text: say, url: link }) ? { files, text: say, url: link } : { text: say, url: link }); } catch {}
 };
 addEventListener('hashchange', () => location.reload());
 
@@ -620,8 +626,7 @@ async function loadShared() {
   place(items);
 }
 function visitMode() {
-  document.body.classList.add('visiting'); $('lead').textContent = 'シェアされたツリー';
-  put($('pick'), TreePine, '', '自分のツリーを飾る');
+  document.body.classList.add('visiting'); text(() => { $('lead').textContent = t('visiting'); put($('pick'), TreePine, '', t('own')); });
   $('pick').onclick = () => { history.replaceState(null, '', homeUrl()); location.reload(); };
 }
 
@@ -662,7 +667,7 @@ function place(data) {
   });
 }
 $('reset').onclick = () => {
-  if (!confirm('吊るした画像をすべて消して、最初のツリーに戻しますか?')) return;
+  if (!confirm(t('resetAsk'))) return;
   select(null); [...ornaments.list].forEach((o) => ornaments.remove(o, true)); clumps.list.length = clumps.next = 0; gags.restorePresents();
   defaults(); refreshRescue(); save();
 };
@@ -731,7 +736,7 @@ function frame(now) {
 setSound(true);
 let savedNight = ''; try { savedNight = localStorage.tsuruNight; } catch {}
 setLamp(!!savedNight); night = nightTo;
-if (visiting) { visitMode(); try { await loadShared(); } catch { toast('このリンクは読み込めませんでした'); defaults(); } } else await restore();
+if (visiting) { visitMode(); try { await loadShared(); } catch { toast(t('badLink')); defaults(); } } else await restore();
 for (let i = 0; i < 90; i++) physics(); // 最初の揺れを落ち着かせる
 ready = true; refreshRescue();
 renderer.setAnimationLoop(frame);
@@ -770,4 +775,4 @@ if (import.meta.env.DEV) window.__santa = async (o, cam, look, hide = true) => {
   gags.santa.load(); await gags.santa.loading; const M = gags.santa.model; renderer.setAnimationLoop(null); if (hide) { tree.group.visible = false; props.forEach((p) => { p.group.visible = false; }); ornaments.list.forEach((x) => { x.group.visible = false; }); }
   M.root.visible = true; M.root.position.set(0, 3, 0); M.root.rotation.y = 0; M.root.updateMatrixWorld(true); camera.clearViewOffset(); camera.position.set(...cam); camera.lookAt(...look); const t1 = o.t ?? 1; for (let t = Math.max(0, t1 - 1.5); t <= t1; t += 1 / 60) M.update({ t, dt: 1 / 60, wob: 0, look: camera.position, ...o, ...{ t } }); composer.render(); return 'ok';
 };
-if (import.meta.env.DEV) window.__t = { composer, gags, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls, clumps, flakes, burst, shake: (on) => (on ? shakeOn({ preventDefault() {} }) : shakeOff()) };
+if (import.meta.env.DEV) window.__t = { composer, gags, select, toast, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls, clumps, flakes, burst, shake: (on) => (on ? shakeOn({ preventDefault() {} }) : shakeOff()) };

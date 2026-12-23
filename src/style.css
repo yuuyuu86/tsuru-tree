@@ -8,6 +8,8 @@
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; background: #a3211f; }
 body { font: 500 14px/1.5 'Zen Kaku Gothic New', 'Hiragino Sans', sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* 漢字の字形とハングルは、それぞれの国の書体で出す */
+:lang(zh-Hans) body { font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif; } :lang(zh-Hant) body { font-family: 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif; } :lang(ko) body { font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif; word-break: keep-all; }
 body.night { background: #1d0706; }
 #stage, #stage canvas { position: fixed; inset: 0; display: block; touch-action: none; }
 body.grabbing, body.grabbing * { cursor: grabbing !important; }
@@ -25,6 +27,7 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .corner { position: fixed; right: 24px; top: 24px; display: flex; gap: 4px; color: #fff6ec; }
 .icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; }
 .icon:hover { background: rgb(255 246 236 / 0.14); }
+.lang { position: relative; cursor: pointer; } .lang select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; color: #2b1513; } .lang:focus-within { outline: 2px solid currentColor; outline-offset: -2px; }
 .icon.ink { width: 40px; height: 40px; color: var(--ink-2); }
 .icon.ink:hover { background: var(--paper-2); color: var(--ink); }
 
@@ -58,10 +61,10 @@ button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 .rescue { position: fixed; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 92px); height: 40px; padding: 0 16px; margin-left: 0; transform: translateX(-50%); border-radius: 8px; background: var(--paper); color: var(--ink); white-space: nowrap; box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
 .rescue:active { transform: translateX(-50%) scale(0.97); }
-.toast { position: fixed; left: 50%; top: 28px; padding: 8px 16px; border-radius: 8px; background: var(--ink); color: var(--paper); opacity: 0; transform: translate(-50%, -8px); transition: opacity 0.24s var(--ease), transform 0.24s var(--ease); pointer-events: none; white-space: nowrap; }
+.toast { position: fixed; left: 50%; top: 28px; padding: 8px 16px; border-radius: 8px; background: var(--ink); color: var(--paper); opacity: 0; transform: translate(-50%, -8px); transition: opacity 0.24s var(--ease), transform 0.24s var(--ease); pointer-events: none; width: max-content; max-width: calc(100vw - 24px); text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .drop { position: fixed; inset: 12px; border: 2px dashed #fff6ec; border-radius: 20px; pointer-events: none; }
-.drop p { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); padding: 8px 16px; border-radius: 8px; background: var(--paper); white-space: nowrap; }
+.drop p { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); padding: 8px 16px; border-radius: 8px; background: var(--paper); width: max-content; max-width: calc(100vw - 48px); text-align: center; }
 .loading { position: fixed; inset: 0; display: grid; place-items: center; background: #a3211f; color: #fff6ec; font-size: 16px; transition: opacity 0.6s var(--ease); }
 .loading.done { opacity: 0; pointer-events: none; }
 body::after { content: ''; position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.5s var(--ease); }
@@ -90,7 +93,7 @@ body.flash::after { opacity: 0.9; transition: none; }
 .pair { display: flex; gap: 8px; }
 .opt { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
 .opt input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: #a3211f; }
-.opt small { display: block; font-size: 12px; color: var(--ink-2); }
+.opt b { font-weight: inherit; } .opt small { display: block; font-size: 12px; color: var(--ink-2); }
 .visiting .dock .shapes, .visiting .dock .swatches, .visiting #reset { display: none; }
 
 @media (max-width: 1120px) { .seg span { display: none; } .seg button { width: 44px; padding: 0; justify-content: center; } }
@@ -115,6 +118,11 @@ body.flash::after { opacity: 0.9; transition: none; }
 @media (max-width: 480px) {
   /* 狭い画面では説明文がてっぺんの星に重なるので、日付の一言だけ残す */
   body:not(.visiting) #lead { display: none; }
+  .dock { grid-template-columns: minmax(0, 1fr) auto auto; } .dock .shapes { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; } .dock .shapes button { font-size: 10px; }
+  .dock .primary { padding: 0 8px; font-size: 14px; line-height: 1.25; white-space: normal; text-align: left; } .dock .primary svg { flex: none; } .ghost { padding: 0 10px; }
+  .tag .shapes { grid-template-columns: repeat(6, minmax(0, 1fr)); } .tag .shapes button { font-size: 10px; }
+  .pair .line { height: auto; min-height: 40px; line-height: 1.25; }
   .visiting .dock .primary { grid-column: 1 / -1; } .visiting .dock { grid-template-columns: auto 1fr; }
-  .visiting .rescue { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 128px); }
+  .visiting .rescue { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 140px); }
 }
+@media (max-width: 370px) { .brand { top: 56px; } .brand h1 { font-size: 20px; } .toast { top: 120px; } .dock .primary { padding: 0 6px; font-size: 13px; justify-content: center; text-align: center; } .dock .primary svg { display: none; } .shapes button { letter-spacing: -0.02em; } }

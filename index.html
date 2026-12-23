@@ -3,6 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <script>
+    // 言語: ?lang= → 前に選んだもの → ブラウザの設定 → 英語
+    (function () {
+      var ok = ['ja', 'en', 'zh-Hans', 'zh-Hant', 'ko', 'es', 'fr', 'de'], saved; try { saved = localStorage.tsuruLang; } catch (e) {}
+      var list = [new URLSearchParams(location.search).get('lang'), saved].concat(navigator.languages || [navigator.language]), pick;
+      for (var i = 0; i < list.length && !pick; i++) { var l = String(list[i] || '').toLowerCase(), z = l.indexOf('zh') === 0 ? (/hant|tw|hk|mo/.test(l) ? 'zh-Hant' : 'zh-Hans') : l.split('-')[0]; if (ok.indexOf(z) >= 0) pick = z; }
+      document.documentElement.lang = pick || 'en';
+    })();
+  </script>
   <title>つるツリー | 好きな画像を吊るせるクリスマスツリー</title>
   <meta name="description" content="好きな画像をオーナメントにして、3Dのクリスマスツリーに吊るせます。枝はしなり、飾りは揺れて、落ちます。" />
   <meta name="theme-color" content="#a3211f" />
@@ -16,34 +25,35 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaisei+Decol:wght@700&text=%E3%81%A4%E3%82%8B%E3%83%84%E3%83%AA%E3%83%BC%E3%81%9F%E3%81%A0%E3%81%AE%E6%9C%A8%E6%AD%A3%E6%9C%88&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaisei+Decol:wght@700&text=%20ABJNSTYabdehijlmnoprstuvw%C3%81%C3%A1%C3%B1%E3%81%9F%E3%81%A0%E3%81%A4%E3%81%AE%E3%82%8B%E3%83%84%E3%83%AA%E3%83%BC%E6%9C%88%E6%9C%A8%E6%AD%A3&display=swap" />
 </head>
 <body>
-  <div id="stage" aria-label="3Dのクリスマスツリー"></div>
+  <div id="stage" data-label="stage"></div>
 
   <header class="brand">
     <h1>つるツリー</h1>
-    <p id="lead">好きな画像を吊るせるクリスマスツリー</p>
+    <p id="lead"></p>
     <p id="day"></p>
   </header>
 
-  <nav class="corner" aria-label="表示と保存">
+  <nav class="corner" data-label="nav">
     <button class="icon" id="lamp" aria-pressed="false"></button>
     <button class="icon" id="sound" aria-pressed="true"></button>
     <button class="icon" id="reset"></button>
+    <label class="icon lang" id="langBox"><select id="lang"></select></label>
     <button class="sharebtn" id="share"></button>
   </nav>
 
   <svg class="string" aria-hidden="true"><path id="string" /></svg>
-  <section class="tag" id="tag" hidden aria-label="選んだ飾り">
+  <section class="tag" id="tag" hidden data-label="tag">
     <span class="hole" id="hole"></span>
-    <div class="shapes" id="tagShapes" role="radiogroup" aria-label="形"></div>
+    <div class="shapes" id="tagShapes" role="radiogroup" data-label="shape"></div>
     <div class="row">
-      <div class="sizes" id="tagSizes" role="radiogroup" aria-label="大きさ"></div>
+      <div class="sizes" id="tagSizes" role="radiogroup" data-label="size"></div>
       <button class="icon ink" id="tagRemove"></button>
       <button class="icon ink" id="tagClose"></button>
     </div>
-    <div class="swatches" id="tagSwatches" role="group" aria-label="色や柄"></div>
+    <div class="swatches" id="tagSwatches" role="group" data-label="color"></div>
     <button class="line" id="tagImage"></button>
   </section>
 
@@ -51,12 +61,12 @@
 
   <footer class="dock">
     <div class="group">
-      <div class="shapes" id="shapes" role="radiogroup" aria-label="飾りの形"></div>
-      <div class="swatches" id="swatches" role="group" aria-label="色や柄の飾り"></div>
+      <div class="shapes" id="shapes" role="radiogroup" data-label="shape"></div>
+      <div class="swatches" id="swatches" role="group" data-label="color"></div>
       <button class="primary" id="pick"></button>
     </div>
     <div class="group tools">
-      <div class="seg" role="radiogroup" aria-label="道具">
+      <div class="seg" role="radiogroup" data-label="tools">
         <button role="radio" id="toolHand" aria-checked="true"></button>
         <button role="radio" id="toolSnow" aria-checked="false"></button>
       </div>
@@ -64,17 +74,18 @@
     </div>
   </footer>
 
-  <dialog class="share" id="sharePanel" aria-label="ツリーをシェア">
+  <dialog class="share" id="sharePanel" data-label="shareTitle">
     <button class="icon ink" id="shareClose"></button>
-    <img id="shareImg" alt="いまのツリーの写真" />
-    <label class="opt" id="imageOpt"><input type="checkbox" id="withImages" checked /><span>画像もリンクに入れる<small>小さく縮めて入れます。リンクを開いた人に見えます</small></span></label>
+    <img id="shareImg" />
+    <label class="opt" id="imageOpt"><input type="checkbox" id="withImages" checked /><span><b data-t="withImg"></b><small data-t="withImgHint"></small></span></label>
     <button class="primary" id="copy"></button>
     <div class="x"><button class="line" id="postX" aria-describedby="hintX"></button><small id="hintX"></small><small id="dropX" hidden></small></div>
     <div class="pair"><button class="line" id="photo"></button><button class="line" id="send"></button></div>
   </dialog>
-  <div class="drop" id="drop" hidden><p>枝の上で離すと、そこに吊るします</p></div>
+  <div class="drop" id="drop" hidden><p data-t="drop"></p></div>
   <p class="toast" id="toast" role="status" aria-live="polite"></p>
-  <div class="loading" id="loading"><p>ツリーを立てています</p></div>
+  <div class="loading" id="loading"><p></p></div>
+  <script>document.querySelector('#loading p').textContent = { ja: 'ツリーを立てています', en: 'Putting up the tree', 'zh-Hans': '正在立起圣诞树', 'zh-Hant': '正在立起聖誕樹', ko: '트리를 세우고 있어요', es: 'Montando el árbol', fr: 'Installation du sapin', de: 'Der Baum wird aufgestellt' }[document.documentElement.lang];</script>
   <input type="file" id="file" accept="image/*" multiple hidden />
   <input type="file" id="fileOne" accept="image/*" hidden />
   <script type="module" src="/src/main.js"></script>

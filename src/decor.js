@@ -1,11 +1,11 @@
-// 画像を使わない飾りの色と柄。番号は保存データとシェアリンクで使うので、並べ替えず末尾に足す
+// 画像を使わない飾りの色と柄。名前は i18n.js の colors。番号は保存データとシェアリンクで使うので、並べ替えず末尾に足す
 import { canvas, pattern } from './images.js';
 
 export const STYLES = [
-  { name: 'パール', color: '#f3efe6', metalness: 0.1 }, { name: '金', color: '#d9a94a', metalness: 0.95 },
-  { name: '水色', color: '#9fc4dc', metalness: 0.45 }, { name: 'ももいろ', color: '#e98a83', metalness: 0.4 },
-  { name: 'しましま', pattern: ['stripe', '#f3efe6', '#c22a2f'] }, { name: '水玉', pattern: ['dot', '#27477f', '#f3efe6'] }, { name: 'ギザギザ', pattern: ['zig', '#d8473f', '#f3efe6'] },
-  { name: '赤', color: '#b3202a', metalness: 0.5 }, { name: '紺', color: '#27477f', metalness: 0.5 }, { name: '藤色', color: '#b9a2d8', metalness: 0.4 },
+  { color: '#f3efe6', metalness: 0.1 }, { color: '#d9a94a', metalness: 0.95 },
+  { color: '#9fc4dc', metalness: 0.45 }, { color: '#e98a83', metalness: 0.4 },
+  { pattern: ['stripe', '#f3efe6', '#c22a2f'] }, { pattern: ['dot', '#27477f', '#f3efe6'] }, { pattern: ['zig', '#d8473f', '#f3efe6'] },
+  { color: '#b3202a', metalness: 0.5 }, { color: '#27477f', metalness: 0.5 }, { color: '#b9a2d8', metalness: 0.4 },
 ];
 export const SHAPE_IDS = ['ball', 'photo', 'medal', 'box', 'star', 'cutout'];
 export const SIZE_IDS = ['s', 'm', 'l'];
