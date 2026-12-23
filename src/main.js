@@ -470,7 +470,7 @@ text(() => { put($('tagRemove'), Trash2, t('remove')); put($('tagClose'), X, t('
 
 function setLamp(n) { nightTo = n ? 1 : 0; document.body.classList.toggle('night', n); $('lamp').setAttribute('aria-pressed', String(n)); put($('lamp'), n ? LightbulbOff : Lightbulb, t(n ? 'lampOn' : 'lampOff')); try { localStorage.tsuruNight = n ? 1 : ''; } catch {} }
 $('lamp').onclick = () => setLamp(!nightTo);
-function setSound(on) { sfx.sound.on = on; $('sound').setAttribute('aria-pressed', String(on)); put($('sound'), on ? Volume2 : VolumeX, t(on ? 'mute' : 'unmute')); }
+function setSound(on) { sfx.sound.on = on; try { localStorage.tsuruSound = on ? '' : 'off'; } catch {} $('sound').setAttribute('aria-pressed', String(on)); put($('sound'), on ? Volume2 : VolumeX, t(on ? 'mute' : 'unmute')); }
 $('sound').onclick = () => { sfx.unlock(); setSound(!sfx.sound.on); };
 function setTool(to, images = to === 'hang' && queue.length > 0) {
   if (!images) flushQueue();
@@ -634,14 +634,14 @@ async function makeLink() {
 }
 $('share').onclick = async () => {
   if (queue.length) setTool('hand');
-  sfx.unlock(); sfx.shutter(); select(null); card = null;
+  sfx.unlock(); sfx.shutter(); select(null); card = null; $('photo').disabled = true;
   const c = snapshot();
   document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 60);
   $('shareImg').src = c.toDataURL('image/jpeg', 0.85);
   $('imageOpt').hidden = visiting || !ornaments.list.some((o) => o.spec.img);
   $('sharePanel').showModal(); $('copy').focus({ preventScroll: true });
   makeLink().catch(() => toast(t('linkFail')));
-  card = new File([await toBlob(c)], 'tsuru-tree.png', { type: 'image/png' });
+  card = new File([await toBlob(c)], 'tsuru-tree.png', { type: 'image/png' }); $('photo').disabled = false;
 };
 $('withImages').onchange = () => makeLink();
 $('shareClose').onclick = () => $('sharePanel').close();
@@ -783,7 +783,7 @@ function frame(now) {
   composer.render();
 }
 
-setSound(true);
+setSound(sfx.sound.on);
 let savedNight = ''; try { savedNight = localStorage.tsuruNight; } catch {}
 setLamp(!!savedNight); night = nightTo;
 if (visiting) { visitMode(); try { await loadShared(); } catch { toast(t('badLink')); defaults(); } } else await restore();
