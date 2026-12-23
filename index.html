@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>つるツリー | 好きな画像を吊るせるクリスマスツリー</title>
+  <meta name="description" content="好きな画像をオーナメントにして、3Dのクリスマスツリーに吊るせます。枝はしなり、飾りは揺れて、落ちます。" />
+  <meta name="theme-color" content="#a3211f" />
+  <meta property="og:title" content="つるツリー" />
+  <meta property="og:description" content="好きな画像を吊るせるクリスマスツリー" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaisei+Decol:wght@700&text=%E3%81%A4%E3%82%8B%E3%83%84%E3%83%AA%E3%83%BC&display=swap" />
+</head>
+<body>
+  <div id="stage" aria-label="3Dのクリスマスツリー"></div>
+
+  <header class="brand">
+    <h1>つるツリー</h1>
+    <p>好きな画像を吊るせるクリスマスツリー</p>
+  </header>
+
+  <nav class="corner" aria-label="表示と保存">
+    <button class="icon" id="lamp" aria-pressed="false"></button>
+    <button class="icon" id="sound" aria-pressed="true"></button>
+    <button class="icon" id="reset"></button>
+    <button class="icon" id="shot"></button>
+  </nav>
+
+  <svg class="string" aria-hidden="true"><path id="string" /></svg>
+  <section class="tag" id="tag" hidden aria-label="選んだ飾り">
+    <span class="hole" id="hole"></span>
+    <div class="shapes" id="tagShapes" role="radiogroup" aria-label="形"></div>
+    <div class="row">
+      <div class="sizes" id="tagSizes" role="radiogroup" aria-label="大きさ"></div>
+      <button class="icon ink" id="tagRemove"></button>
+      <button class="icon ink" id="tagClose"></button>
+    </div>
+    <button class="line" id="tagImage"></button>
+  </section>
+
+  <button class="rescue" id="rescue" hidden></button>
+
+  <footer class="dock">
+    <div class="group">
+      <div class="shapes" id="shapes" role="radiogroup" aria-label="飾りの形"></div>
+      <button class="primary" id="pick"></button>
+    </div>
+    <div class="group tools">
+      <div class="seg" role="radiogroup" aria-label="道具">
+        <button role="radio" id="toolHand" aria-checked="true"></button>
+        <button role="radio" id="toolSnow" aria-checked="false"></button>
+      </div>
+      <button class="ghost" id="shake"></button>
+    </div>
+  </footer>
+
+  <div class="drop" id="drop" hidden><p>枝の上で離すと、そこに吊るします</p></div>
+  <p class="toast" id="toast" role="status" aria-live="polite"></p>
+  <div class="loading" id="loading"><p>ツリーを立てています</p></div>
+  <input type="file" id="file" accept="image/*" multiple hidden />
+  <input type="file" id="fileOne" accept="image/*" hidden />
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
