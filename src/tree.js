@@ -183,7 +183,7 @@ export class Tree {
     pot.castShadow = pot.receiveShadow = true;
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.432, 0.012, 8, 64), new THREE.MeshStandardMaterial({ color: '#1f3f8f', roughness: 0.4 }));
     band.rotation.x = Math.PI / 2; band.position.y = 0.54;
-    scene.add(pot, band);
+    this.pot = new THREE.Group(); this.pot.add(pot, band); scene.add(this.pot);
   }
 
   buildBulbs() {

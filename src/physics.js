@@ -12,7 +12,9 @@ export const GROUPS = {
   hung: pack(G.HUNG, G.GROUND | G.TREE | G.HUNG | G.LOOSE | G.SNOW),
   loose: pack(G.LOOSE, 0xffff),
   snow: pack(G.SNOW, 0xffff & ~G.WALL & ~G.SNOW),
+  lump: pack(G.SNOW, G.GROUND | G.HUNG | G.LOOSE), // 枝から落ちる雪。枝はすり抜けて、飾りや箱や床に当たる
   wall: pack(G.WALL, G.LOOSE),
+  cat: pack(G.TIP, G.LOOSE | G.SNOW),
   treeRay: pack(0xffff, G.TREE),
 };
 

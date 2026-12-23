@@ -7,13 +7,16 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { createElement, ImagePlus, Hand, Snowflake, Lightbulb, LightbulbOff, Volume2, VolumeX, Camera, Trash2, X, RotateCcw } from 'lucide';
+import { createElement, ImagePlus, Hand, Snowflake, Lightbulb, LightbulbOff, Volume2, VolumeX, Share2, Link, Send, Download, TreePine, Trash2, X, RotateCcw } from 'lucide';
 import { RAPIER, STEP, GROUPS, createWorld } from './physics.js';
 import { Tree, TREE } from './tree.js';
 import { Ornaments, TOP } from './ornaments.js';
 import { decode, pattern, toBlob, hasAlpha } from './images.js';
+import { STYLES, BALL_R, base, plainSpec, sizeOf } from './decor.js';
+import { encode, parse, isShared } from './share.js';
 import * as store from './store.js';
 import * as sfx from './audio.js';
+import { Gags, dayLine } from './gags.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -124,13 +127,13 @@ flakes.mesh.count = clumps.mesh.count = 0; flakes.mesh.frustumCulled = clumps.me
 clumps.mesh.castShadow = true;
 tree.group.add(clumps.mesh); scene.add(flakes.mesh);
 
-function throwSnow(ray) {
-  if (balls.length >= SNOW_MAX) burst(balls[0]);
+function throwSnow(ray, at) {
+  const thrown = balls.filter((b) => !b.lump); if (thrown.length >= SNOW_MAX) burst(thrown[0]);
   const from = ray.origin.clone().addScaledVector(ray.direction, 1.2); from.y -= 0.25;
   // 狙った点に届くよう、重力ぶんだけ上へ投げる
   const n = V().copy(camera.position).sub(target).setY(0).normalize();
   const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, V(0, 0, 0).addScaledVector(n, 0.8));
-  const aim = ray.intersectPlane(plane, V()) || ray.at(10, V());
+  const aim = at || ray.intersectPlane(plane, V()) || ray.at(10, V());
   const T = Math.max(0.2, from.distanceTo(aim) / 15), v = aim.sub(from).divideScalar(T); v.y += 0.5 * 9.81 * T;
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(from.x, from.y, from.z).setLinvel(v.x, v.y, v.z).setCcdEnabled(true));
   const collider = world.createCollider(RAPIER.ColliderDesc.ball(0.1).setMass(0.32).setRestitution(0.05).setCollisionGroups(GROUPS.snow).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), body);
@@ -139,23 +142,50 @@ function throwSnow(ray) {
   balls.push(o); ornaments.byCollider.set(collider.handle, o);
   sfx.toss();
 }
+const WHITE = new THREE.Color('#ffffff'), PAPER = ['#e3b64f', '#f1ece2', '#9fc4dc', '#e98a83', '#5c9660'].map((c) => new THREE.Color(c));
+function confetti(p) {
+  for (let k = 0; k < 70 && flakes.list.length < FLAKES; k++) flakes.list.push({ c: PAPER[k % 5], p: p.clone(), v: V((Math.random() - 0.5) * 3.6, 2 + Math.random() * 4, (Math.random() - 0.5) * 3.6), life: 1.4 + Math.random() * 1.4, s: 0.8 + Math.random() });
+}
 function burst(o) {
   const i = balls.indexOf(o); if (i < 0) return;
   balls.splice(i, 1); ornaments.byCollider.delete(o.collider.handle);
   const p = o.body.translation(), P = V(p.x, p.y, p.z);
   world.removeRigidBody(o.body); scene.remove(o.mesh);
+  if (o.lump) {
+    if (Math.random() < 0.3) sfx.puff(0.35);
+    for (let k = 0; k < 7 && flakes.list.length < FLAKES; k++) flakes.list.push({ c: WHITE, p: P.clone(), v: V((Math.random() - 0.5) * 1.5, Math.random() * 1.1, (Math.random() - 0.5) * 1.5), life: 1.2 + Math.random() * 1.6, s: 0.7 + Math.random() });
+    return;
+  }
   sfx.puff();
   for (let k = 0; k < 26 && flakes.list.length < FLAKES; k++) {
-    flakes.list.push({ p: P.clone(), v: V(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).multiplyScalar(3.2).addScaledVector(o.prevV, 0.08), life: 0.7 + Math.random() * 0.8, s: 0.5 + Math.random() });
+    flakes.list.push({ c: WHITE,  p: P.clone(), v: V(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).multiplyScalar(3.2).addScaledVector(o.prevV, 0.08), life: 0.7 + Math.random() * 0.8, s: 0.5 + Math.random() });
   }
   // 近くの枝に雪が残る
   const near = tree.tips.map((t) => ({ t, d: t.pos.distanceTo(P) })).filter((x) => x.d < 0.75).sort((a, b) => a.d - b.d).slice(0, 3);
   for (const { t } of near) {
-    clumps.list[clumps.next] = { t, u: 0.7 + Math.random() * 0.28, o: V((Math.random() - 0.5) * 0.12, 0.05, 0), s: 0.6 + Math.random() * 0.7 };
+    clumps.list[clumps.next] = { t, u: 0.7 + Math.random() * 0.28, o: V((Math.random() - 0.5) * 0.12, 0.05, 0), s: 0.6 + Math.random() * 0.7, hold: 1.1 + Math.random() * 1.1 };
     clumps.next = (clumps.next + 1) % CLUMPS;
     t.body.applyImpulse({ x: o.prevV.x * 0.07, y: o.prevV.y * 0.07, z: o.prevV.z * 0.07 }, true);
   }
   tree.leanV.x += o.prevV.z * 0.006; tree.leanV.y -= o.prevV.x * 0.006;
+}
+
+/** 枝が速く動くと、積もった雪が耐えきれずに落ちる。軽くなった枝は跳ね上がる */
+function shed() {
+  clumps.list.forEach((c, i) => {
+    if (!c) return;
+    const v = c.t.body.linvel(), sp = Math.hypot(v.x, v.y, v.z) * c.u;
+    if (sp < c.hold || Math.random() > (sp - c.hold) * 0.12) return;
+    clumps.list[i] = null;
+    const p = tree.pointOn(c.t, c.u, c.o, V()).applyQuaternion(tree.q).add(tree.group.position), R = 0.05 * c.s;
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setLinvel(v.x * 0.6, v.y * 0.4, v.z * 0.6).setLinearDamping(0.5));
+    const collider = world.createCollider(RAPIER.ColliderDesc.ball(R).setMass(0.03).setCollisionGroups(GROUPS.lump).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), body);
+    const mesh = new THREE.Mesh(clumps.mesh.geometry, white); mesh.scale.set(c.s, c.s * 0.8, c.s); mesh.castShadow = true; mesh.position.copy(p); scene.add(mesh);
+    const o = { snow: true, lump: true, body, collider, mesh, life: 4, prevV: V(v.x, v.y, v.z), sound: 'soft', mass: 0.03, R };
+    balls.push(o); ornaments.byCollider.set(collider.handle, o);
+    for (let k = 0; k < 4 && flakes.list.length < FLAKES; k++) flakes.list.push({ c: WHITE, p: p.clone(), v: V((Math.random() - 0.5) * 0.9, Math.random() * 0.3, (Math.random() - 0.5) * 0.9), life: 0.8 + Math.random() * 0.8, s: 0.4 + Math.random() * 0.6 });
+    c.t.body.applyImpulse({ x: 0, y: 0.05 * c.s, z: 0 }, true);
+  });
 }
 
 // ---------------------------------------------------------------- カメラ
@@ -179,7 +209,7 @@ function resize() {
   const tan = Math.tan((camera.fov * Math.PI) / 360);
   const d = Math.min(14.4, Math.max(7.3 / (2 * tan), 4.5 / (2 * tan * camera.aspect)));
   // 下のパネルのぶん、ツリーを少し上に見せる
-  camera.setViewOffset(w, h, 0, Math.round(h * (w < 720 ? 0.085 : 0.055)), w, h);
+  camera.setViewOffset(w, h, 0, Math.round(h * (w < 1000 ? 0.1 : 0.055)), w, h);
   const dir = controls ? camera.position.clone().sub(target).normalize() : V(0.12, 0.09, 1).normalize();
   const k = controls ? camera.position.distanceTo(target) / fitDist : 1;
   fitDist = d; camera.position.copy(target).addScaledVector(dir, d * k);
@@ -297,9 +327,11 @@ function release(e) {
   const p = press; press = null; controls.enabled = true;
   if (grab) return endGrab();
   if (p.moved || p.multi || e.type === 'pointercancel') return;
-  if (tool === 'snow') return throwSnow(setRay(e.clientX, e.clientY));
+  const r = setRay(e.clientX, e.clientY);
+  if (tool === 'snow') return throwSnow(r, gags.aim(r));
+  if (!(p.hit && !p.hit.o.prop) && gags.tap(r)) return select(null);
   if (p.hit && !p.hit.o.prop) { select(p.hit.o); nudge(p.hit.o); } else {
-    if (p.hit) p.hit.o.body.applyImpulse({ x: 0, y: p.hit.o.mass * 2.4, z: 0 }, true);
+    if (p.hit && !gags.tapPresent(p.hit.o)) p.hit.o.body.applyImpulse({ x: 0, y: p.hit.o.mass * 2.4, z: 0 }, true);
     select(null);
   }
 }
@@ -339,17 +371,54 @@ const markShape = shapeButtons($('shapes'), (id) => { shape = id; shapeTouched =
 markShape(shape);
 const markTag = shapeButtons($('tagShapes'), (id) => {
   if (!selected) return;
-  if (!selected.spec.img) { pendingShape = id; $('fileOne').click(); return; }
-  select(ornaments.rebuild(selected, { shape: id }));
+  const s = selected.spec;
+  select(ornaments.rebuild(selected, s.img ? { shape: id } : { whole: plainSpec(id, sizeOf(s), s.style ?? 0) }));
 });
-let pendingShape = null;
 const sizeBtns = [['s', '小'], ['m', '中'], ['l', '大']].map(([id, t]) => {
   const b = Object.assign(document.createElement('button'), { textContent: t }); b.setAttribute('role', 'radio');
-  b.onclick = () => selected && select(ornaments.rebuild(selected, selected.spec.img ? { size: id } : { r: { s: 0.1, m: 0.14, l: 0.2 }[id] }));
+  b.onclick = () => selected && select(ornaments.rebuild(selected, selected.spec.shape === 'plain' ? { r: BALL_R[id], own: 1 } : selected.spec.shape === 'mikan' ? { r: { s: 0.13, m: 0.17, l: 0.24 }[id] } : { size: id }));
   $('tagSizes').append(b); return [id, b];
 });
 put($('pick'), ImagePlus, '', '画像を吊るす'); put($('toolHand'), Hand, '', 'つかむ'); put($('toolSnow'), Snowflake, '', '雪玉');
-put($('reset'), RotateCcw, '最初のツリーに戻す'); put($('shot'), Camera, '写真を保存');
+put($('reset'), RotateCcw, '最初のツリーに戻す'); put($('share'), Share2, '', 'シェア');
+// 色と柄の見本。押すと自動で吊るし、引っぱり出すと好きな枝に吊るせる
+const swatchBg = STYLES.map((s, i) => (s.pattern ? `url(${base(i).toDataURL()})` : ''));
+function swatches(el, onPick, drag) {
+  const bs = STYLES.map((s, i) => {
+    const b = document.createElement('button'), dot = document.createElement('i');
+    b.title = s.name; b.setAttribute('aria-label', drag ? `${s.name}の飾りを吊るす` : s.name);
+    if (s.pattern) dot.style.backgroundImage = swatchBg[i]; else dot.style.backgroundColor = s.color;
+    b.append(dot); el.append(b);
+    let start = null, dragged = false;
+    if (drag) {
+      b.addEventListener('pointerdown', (e) => { sfx.unlock(); dragged = false; if (!press && e.button === 0) start = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+      addEventListener('pointermove', (e) => { if (!start || e.pointerId !== start.id || Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) return; dragged = true; start = null; pullOut(i, e); });
+      for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { start = null; });
+    }
+    b.onclick = () => { if (!dragged) onPick(i); dragged = false; };
+    return b;
+  });
+  return (cur) => bs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === cur)));
+}
+const dockSize = () => (shape === 'ball' ? 'm' : 's');
+swatches($('swatches'), (i) => {
+  const o = ornaments.create(plainSpec(shape, dockSize(), i), setRay(innerWidth / 2, innerHeight * 0.92).at(4.5, V()));
+  let tip = ornaments.bestTip(viewDir(), o.R);
+  if (!tip && ornaments.makeRoom()) tip = ornaments.bestTip(viewDir(), o.R);
+  if (tip) { ornaments.flyTo(o, tip); ornaments.clearAround(tip, o.R, viewDir()); } else toast('枝がいっぱいです');
+  refreshRescue(); save();
+}, true);
+function pullOut(i, e) {
+  if (tool !== 'hand') setTool('hand');
+  const p = setRay(e.clientX, e.clientY).at(camera.position.distanceTo(target) - 1.7, V()), o = ornaments.create(plainSpec(shape, dockSize(), i), p);
+  o.group.position.copy(p); o.group.updateMatrixWorld();
+  press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: true, hit: { o, t: 0 } }; controls.enabled = false;
+  startGrab(press.hit, e.clientX, e.clientY);
+}
+const markSwatch = swatches($('tagSwatches'), (i) => {
+  if (!selected) return; const s = selected.spec;
+  select(ornaments.rebuild(selected, { whole: plainSpec(s.shape === 'mikan' ? 'ball' : s.shape, sizeOf(s), i) }));
+});
 put($('tagRemove'), Trash2, 'この飾りを消す'); put($('tagClose'), X, '閉じる');
 $('shake').textContent = 'ゆらす'; $('shake').title = '押しつづけると飾りが落ちます';
 
@@ -378,13 +447,13 @@ function toast(s) { $('toast').textContent = s; $('toast').classList.add('on'); 
 
 function refreshRescue() {
   const n = ornaments.loose().length, b = $('rescue');
-  b.hidden = !n || !!grab || (!!selected && innerWidth < 720);
+  b.hidden = !n || !!grab || (!!selected && innerWidth < 1000);
   if (n) b.textContent = `落ちた飾り ${n}個を吊るしなおす`;
 }
 $('rescue').onclick = () => {
   sfx.unlock(); select(null);
   const dir = viewDir();
-  ornaments.loose().sort((x, y) => !!y.spec.img - !!x.spec.img).forEach((o, i) => { const t = ornaments.bestTip(dir, o.R); if (t) ornaments.flyTo(o, t, i * 0.07); });
+  ornaments.loose().sort((x, y) => !!y.spec.img - !!x.spec.img).forEach((o, i) => { const t = o.spec.shape === 'mikan' && !ornaments.topper ? TOP : ornaments.bestTip(dir, o.R); if (t) ornaments.flyTo(o, t, i * 0.07); });
   refreshRescue();
 };
 const viewDir = () => V().copy(camera.position).sub(target).setY(0).normalize();
@@ -394,8 +463,8 @@ function select(o) {
   $('tag').hidden = !selected; document.body.classList.toggle('tagged', !!selected); refreshRescue(); $('string').style.display = selected ? '' : 'none';
   if (!selected) return;
   const s = o.spec;
-  markTag(s.img ? s.shape : null);
-  const cur = s.img ? s.size : s.r < 0.12 ? 's' : s.r < 0.17 ? 'm' : 'l';
+  markTag(s.shape === 'plain' ? 'ball' : s.shape); markSwatch(s.img ? -1 : s.style);
+  const cur = s.shape === 'mikan' ? (s.r < 0.15 ? 's' : s.r < 0.2 ? 'm' : 'l') : sizeOf(s);
   sizeBtns.forEach(([id, b]) => b.setAttribute('aria-checked', String(id === cur)));
   $('tagImage').textContent = s.img ? '画像を変える' : '画像を入れる';
   placeTag(true);
@@ -405,7 +474,7 @@ function placeTag(jump) {
   if (!selected) return;
   if (selected.dead) return select(null);
   toScreen(V(0, selected.capY, 0).applyQuaternion(selected.group.quaternion).add(selected.group.position), ts);
-  const el = $('tag'), w = el.offsetWidth, h = el.offsetHeight, small = innerWidth < 720;
+  const el = $('tag'), w = el.offsetWidth, h = el.offsetHeight, small = innerWidth < 1000;
   const right = ts.x >= innerWidth / 2 - 8;
   // ツリーに重ならないよう、木の横まで糸を伸ばす
   const half = (1.95 / (2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.distanceTo(target))) * innerHeight;
@@ -420,7 +489,7 @@ function placeTag(jump) {
 }
 $('tagClose').onclick = () => select(null);
 $('tagRemove').onclick = () => { const o = selected; select(null); if (o) ornaments.remove(o); };
-$('tagImage').onclick = () => { pendingShape = null; $('fileOne').click(); };
+$('tagImage').onclick = () => $('fileOne').click();
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') select(null);
   if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { e.preventDefault(); $('tagRemove').onclick(); }
@@ -435,6 +504,7 @@ async function importImage(file) {
   return rec;
 }
 async function addFiles(files, at) {
+  if (visiting) return;
   const list = [...files].filter((f) => f.type.startsWith('image/') || /\.(heic|heif|avif|png|jpe?g|webp|gif|svg)$/i.test(f.name));
   if (!list.length) return toast('画像ファイルを選んでください');
   let fail = 0, n = 0;
@@ -461,9 +531,8 @@ $('fileOne').onchange = async (e) => {
   const f = e.target.files[0], o = selected; e.target.value = ''; if (!f || !o) return;
   try {
     const img = await importImage(f);
-    if (!o.dead) select(ornaments.rebuild(o, { img: img.id, shape: pendingShape || (o.spec.img ? o.spec.shape : img.alpha ? 'cutout' : shape), size: o.spec.size || 'm' }));
+    if (!o.dead) select(ornaments.rebuild(o, { img: img.id, shape: o.spec.shape === 'plain' || o.spec.shape === 'mikan' ? 'ball' : o.spec.shape, size: o.spec.size || 'm' }));
   } catch { toast('この画像は読み込めませんでした'); }
-  pendingShape = null;
 };
 let dragDepth = 0;
 const isFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
@@ -474,20 +543,79 @@ addEventListener('dragleave', (e) => { if (isFiles(e) && --dragDepth <= 0) dropS
 addEventListener('drop', (e) => { if (!isFiles(e)) return; e.preventDefault(); dropState(false); sfx.unlock(); addFiles(e.dataTransfer.files, { x: e.clientX, y: e.clientY }); });
 addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
 
-// ---------------------------------------------------------------- 写真
-$('shot').onclick = async () => {
+// ---------------------------------------------------------------- 小ネタ
+const gags = new Gags({ lite, scene, world, tree, ornaments, props, camera, balls, burst, confetti, toast, view: () => viewDir(), isNight: () => nightTo === 1, ready: () => ready,
+  setTitle: (s) => { document.querySelector('.brand h1').textContent = s; }, changed: () => { refreshRescue(); save(); } });
+$('day').textContent = dayLine();
+
+// ---------------------------------------------------------------- シェア
+const visiting = isShared(location.hash);
+let card = null, link = '', linkJob = 0;
+const homeUrl = () => location.origin + location.pathname;
+put($('copy'), Link, '', 'リンクをコピー'); put($('photo'), Download, '', '写真を保存'); put($('send'), Send, '', 'アプリで送る'); put($('shareClose'), X, '閉じる');
+$('send').hidden = !navigator.share;
+
+/** いまの見た目を 4:5 の写真に切り出す */
+function snapshot() {
+  // 画面の形に関係なく、いまの角度からツリー全体を 4:5 に収めて撮る
+  const W = 1080, H = 1350, pos = camera.position.clone(), c = document.createElement('canvas'); c.width = W; c.height = H;
+  renderer.setPixelRatio(1); renderer.setSize(W, H, false); composer.setPixelRatio(1); composer.setSize(W, H);
+  camera.aspect = W / H; camera.clearViewOffset();
+  camera.position.sub(target).setLength(Math.min(15.5, 7.5 / (2 * Math.tan((camera.fov * Math.PI) / 360)))).add(target); camera.updateMatrixWorld();
+  composer.render(); c.getContext('2d').drawImage(dom, 0, 0, W, H);
+  camera.position.copy(pos); resize(); camera.updateMatrixWorld(); composer.render();
+  return c;
+}
+async function makeLink() {
+  const job = ++linkJob; link = ''; $('copy').disabled = true;
+  const h = visiting ? location.hash : await encode(ornaments.serialize(), ornaments.images, $('withImages').checked);
+  if (job !== linkJob) return;
+  link = homeUrl() + h; $('copy').disabled = false;
+}
+$('share').onclick = async () => {
   sfx.unlock(); sfx.shutter(); select(null);
+  const c = snapshot();
   document.body.classList.add('flash'); setTimeout(() => document.body.classList.remove('flash'), 60);
-  composer.render();
-  const blob = await toBlob(dom), file = new File([blob], 'tsuru-tree.png', { type: 'image/png' });
-  if (touch && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch {} return; }
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: file.name });
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('写真を保存しました');
+  $('shareImg').src = c.toDataURL('image/jpeg', 0.85);
+  $('imageOpt').hidden = visiting || !ornaments.list.some((o) => o.spec.img);
+  $('sharePanel').showModal(); $('copy').focus({ preventScroll: true });
+  makeLink().catch(() => toast('リンクを作れませんでした'));
+  card = new File([await toBlob(c)], 'tsuru-tree.png', { type: 'image/png' });
 };
+$('withImages').onchange = () => makeLink();
+$('shareClose').onclick = () => $('sharePanel').close();
+$('sharePanel').onclick = (e) => { if (e.target === $('sharePanel')) $('sharePanel').close(); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(link); } catch {
+    const t = Object.assign(document.createElement('textarea'), { value: link }); $('sharePanel').append(t); t.select(); document.execCommand('copy'); t.remove();
+  }
+  put($('copy'), Link, '', 'コピーしました'); setTimeout(() => put($('copy'), Link, '', 'リンクをコピー'), 1800);
+};
+$('photo').onclick = () => {
+  if (!card) return;
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(card), download: card.name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$('send').onclick = async () => {
+  const text = 'ツリーを飾りました', files = card ? [card] : [];
+  try { await navigator.share(files.length && navigator.canShare?.({ files, text, url: link }) ? { files, text, url: link } : { text, url: link }); } catch {}
+};
+addEventListener('hashchange', () => location.reload());
+
+async function loadShared() {
+  const { items, images } = await parse(location.hash);
+  await Promise.all(images.map(async (b, i) => { try { ornaments.addImage(`s${i}`, await decode(b), aniso); } catch {} }));
+  place(items);
+}
+function visitMode() {
+  document.body.classList.add('visiting'); $('lead').textContent = 'シェアされたツリー';
+  put($('pick'), TreePine, '', '自分のツリーを飾る');
+  $('pick').onclick = () => { history.replaceState(null, '', homeUrl()); location.reload(); };
+}
 
 // ---------------------------------------------------------------- 保存と復元
 let saveT, ready = false;
-function save() { if (!ready) return; clearTimeout(saveT); saveT = setTimeout(async () => {
+function save() { if (!ready || visiting) return; clearTimeout(saveT); saveT = setTimeout(async () => {
   try {
     const data = ornaments.serialize(); await store.saveState(data);
     const used = new Set(data.map((d) => d.spec.img)); if (selected || press) return;
@@ -511,6 +639,9 @@ async function restore() {
   await Promise.all([...new Set(data.map((d) => d.spec.img).filter(Boolean))].map(async (id) => {
     try { const b = await store.getImage(id); if (b) ornaments.addImage(id, await decode(b), aniso); } catch {}
   }));
+  place(data);
+}
+function place(data) {
   data.forEach((d, i) => {
     if (d.spec.img && !ornaments.images.has(d.spec.img)) return;
     const a = i * 2.4, o = ornaments.create(d.spec, V(Math.sin(a) * 2.4, 0.6 + (i % 5) * 0.4, Math.cos(a) * 2.4));
@@ -520,7 +651,7 @@ async function restore() {
 }
 $('reset').onclick = () => {
   if (!confirm('吊るした画像をすべて消して、最初のツリーに戻しますか?')) return;
-  select(null); [...ornaments.list].forEach((o) => ornaments.remove(o, true)); clumps.list.length = clumps.next = 0;
+  select(null); [...ornaments.list].forEach((o) => ornaments.remove(o, true)); clumps.list.length = clumps.next = 0; gags.restorePresents();
   defaults(); refreshRescue(); save();
 };
 
@@ -529,13 +660,14 @@ const m4 = new THREE.Matrix4(), tmp = V(), sc = V(), qI = new THREE.Quaternion()
 function physics() {
   simTime += STEP;
   const held = shaking || simTime < shakeEnd;
-  tree.shakeAmp += ((held ? tree.shakePower : 0) - tree.shakeAmp) * (held ? 0.03 : 0.06);
+  tree.shakeAmp += ((held ? tree.shakePower * Math.min(2.4, 1 + Math.max(0, simTime - shakeSince - 1.5) * 0.3) : 0) - tree.shakeAmp) * (held ? 0.03 : 0.06);
   if (held && Math.random() < 0.03) sfx.rustle();
   handPos.lerp(handTo, grab ? 0.16 : 1);
   if (grab) hand.setNextKinematicTranslation(handPos);
   // 短く押したときは揺れるだけ。押しつづけると落ちはじめる
   ornaments.step(simTime < 1 || ((held || tree.shakeAmp > 8) && simTime - shakeSince < 1.1));
   for (const o of [...props, ...balls]) { const v = o.body.linvel(); o.prevV.set(v.x, v.y, v.z); }
+  if (ready) { gags.step(); shed(); }
   tree.step();
   world.step(events);
   const pop = new Set(), knocked = new Set();
@@ -543,7 +675,8 @@ function physics() {
     if (!on) return;
     const a = ornaments.byCollider.get(h1), b = ornaments.byCollider.get(h2);
     if (a?.snow) pop.add(a); if (b?.snow) pop.add(b);
-    if (a?.snow || b?.snow) { const t = a?.snow ? b : a; if (t?.state === 'hung' && t.tip !== TOP && Math.random() < 0.4) knocked.add(t); }
+    if ((a?.snow && b?.cat) || (b?.snow && a?.cat)) gags.cat.scare();
+    if (a?.snow || b?.snow) { const t = a?.snow ? b : a; if (!(a?.lump || b?.lump) && t?.state === 'hung' && t.tip !== TOP && Math.random() < 0.4) knocked.add(t); }
     const o = a && !a.snow ? a : b; if (!o || o.snow) return;
     const other = o === a ? b : a;
     const sp = other ? tmp.subVectors(o.prevV, other.prevV).length() : o.prevV.length();
@@ -567,14 +700,15 @@ function frame(now) {
   applyLight();
   controls.update(); ornaments.view.copy(viewDir());
   tree.render(now / 1000, 1.25 + night * 2.6);
-  ornaments.render(dt, handPos);
+  ornaments.render(dt, handPos); gags.render(now / 1000, dt);
   for (const o of props) { const p = o.body.translation(), r = o.body.rotation(); o.group.position.set(p.x, p.y, p.z); o.group.quaternion.set(r.x, r.y, r.z, r.w); }
   for (const o of balls) { const p = o.body.translation(); o.mesh.position.set(p.x, p.y, p.z); }
   flakes.mesh.count = flakes.list.length;
-  flakes.list.forEach((f, i) => flakes.mesh.setMatrixAt(i, m4.compose(f.p, qI, sc.setScalar(f.s * Math.min(1, f.life * 3)))));
+  flakes.list.forEach((f, i) => { flakes.mesh.setMatrixAt(i, m4.compose(f.p, qI, sc.setScalar(f.s * Math.min(1, f.life * 3)))); flakes.mesh.setColorAt(i, f.c); });
+  if (flakes.mesh.instanceColor) flakes.mesh.instanceColor.needsUpdate = true;
   flakes.mesh.instanceMatrix.needsUpdate = true;
   clumps.mesh.count = clumps.list.length;
-  clumps.list.forEach((c, i) => { tree.pointOn(c.t, c.u, c.o, tmp); clumps.mesh.setMatrixAt(i, m4.compose(tmp, qI, sc.set(c.s, c.s * 0.65, c.s))); });
+  clumps.list.forEach((c, i) => { if (!c) { clumps.mesh.setMatrixAt(i, m4.makeScale(0, 0, 0)); return; } tree.pointOn(c.t, c.u, c.o, tmp); clumps.mesh.setMatrixAt(i, m4.compose(tmp, qI, sc.set(c.s, c.s * 0.65, c.s))); });
   clumps.mesh.instanceMatrix.needsUpdate = true;
   ring.visible = !!snap;
   if (snap) { ornaments.tipPos(snap, ring.position); ring.quaternion.copy(camera.quaternion); }
@@ -585,10 +719,39 @@ function frame(now) {
 setSound(true);
 let savedNight = ''; try { savedNight = localStorage.tsuruNight; } catch {}
 setLamp(!!savedNight); night = nightTo;
-await restore();
+if (visiting) { visitMode(); try { await loadShared(); } catch { toast('このリンクは読み込めませんでした'); defaults(); } } else await restore();
 for (let i = 0; i < 90; i++) physics(); // 最初の揺れを落ち着かせる
 ready = true; refreshRescue();
 renderer.setAnimationLoop(frame);
 requestAnimationFrame(() => $('loading')?.classList.add('done'));
 setTimeout(() => $('loading')?.remove(), 1200);
-if (import.meta.env.DEV) window.__t = { composer, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls };
+if (import.meta.env.DEV) {
+  const alone = () => { renderer.setAnimationLoop(null); gags.cat.model.root.visible = true; tree.group.visible = false; props.forEach((p) => { p.group.visible = false; }); ornaments.list.forEach((x) => { x.group.visible = false; }); if (gags.mochi) gags.mochi.visible = false; };
+  const base = { dt: 1 / 60, y: 0, yaw: 0, v: 0, turn: 0, sit: 0, swat: 0, arm: 1, toy: null, look: null, happy: 0, night: false };
+  window.__cat = (o, cam, look) => {
+    alone(); for (let i = 0; i < 90; i++) gags.cat.model.update({ ...base, time: 1 + i / 60, pos: V(0, 0, 3), ...o });
+    camera.clearViewOffset(); camera.position.set(...cam); camera.lookAt(...look); composer.render(); return 'ok';
+  };
+  // 接地中の足の滑り(cm)と、関節の急な動き(1コマの角度)を測る
+  window.__check = (drive, n) => {
+    alone(); const M = gags.cat.model, slip = {}, jerk = {}, prev = {}, plant = {}, low = {};
+    for (let i = 0; i < n; i++) {
+      M.update({ ...base, time: i / 60, ...drive(i) }); M.root.updateMatrixWorld(true); if (i < 60) { for (const k in M.b) prev[k] = M.b[k].quaternion.clone(); continue; }
+      for (const f of M.foot) { const nm = (f.front ? 'fing' : 'toe') + f.n, p = M.b[nm].getWorldPosition(V()).divideScalar(0.024); low[nm] = Math.min(low[nm] ?? 9, p.y); if (f.u < 0) { if (plant[nm]) slip[nm] = Math.max(slip[nm] || 0, p.distanceTo(plant[nm])); else plant[nm] = p; } else plant[nm] = null; }
+      for (const k in M.b) { const a = (prev[k].angleTo(M.b[k].quaternion) * 180) / Math.PI; if (a > (jerk[k]?.[0] || 0)) jerk[k] = [+a.toFixed(1), i]; prev[k].copy(M.b[k].quaternion); }
+    }
+    const r2 = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, +v.toFixed(2)]));
+    return JSON.stringify({ slip: r2(slip), low: r2(low), jerk: Object.entries(jerk).sort((a, b) => b[1][0] - a[1][0]).slice(0, 5) });
+  };
+  // 動きを連続写真で見る。drive(i) がそのコマの状態を返す
+  window.__strip = (drive, { from = 0, n = 9, every = 5, cam = [3.3, 0.6, 0.2], look = [0, 0.36, 0], cols = 3 } = {}) => {
+    alone(); const el = document.getElementById('strip') || document.body.appendChild(Object.assign(document.createElement('canvas'), { id: 'strip' })); el.style.cssText = 'position:fixed;inset:0;z-index:99;width:100vw;height:100vh';
+    const rows = Math.ceil(n / cols), W = 1280 / cols, H = 800 / rows; el.width = 1280; el.height = 800; const x = el.getContext('2d'); camera.clearViewOffset();
+    for (let i = 0, k = 0; k < n; i++) {
+      const st = { ...base, time: i / 60, ...drive(i) }; gags.cat.model.update(st);
+      if (i >= from && (i - from) % every === 0) { const c = V(...cam).applyAxisAngle(V(0, 1, 0), st.camYaw ?? 0).add(st.pos), l = V(...look).add(st.pos); camera.position.copy(c); camera.lookAt(l); composer.render(); const s = renderer.domElement, sc2 = Math.max(W / s.width, H / s.height), sw = W / sc2, sh = H / sc2; x.drawImage(s, (s.width - sw) / 2, (s.height - sh) / 2, sw, sh, (k % cols) * W, Math.floor(k / cols) * H, W, H); k++; }
+    }
+    return 'ok';
+  };
+}
+if (import.meta.env.DEV) window.__t = { composer, gags, simulate: (n) => { for (let i = 0; i < n; i++) physics(); }, ornaments, tree, world, addFiles, physics, toScreen, scene, renderer, camera, V, TOP, get grab() { return grab; }, get snap() { return snap; }, props, balls, clumps, flakes, burst, shake: (on) => (on ? shakeOn({ preventDefault() {} }) : shakeOff()) };

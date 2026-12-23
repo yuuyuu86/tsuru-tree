@@ -1,23 +1,22 @@
 import * as THREE from 'three';
 import { RAPIER, GROUPS, STEP } from './physics.js';
 import { TREE } from './tree.js';
-import { buildOrnament, buildPlain, plainMaterial, brass, starGeometry } from './shapes.js';
-import { acrylic, flatten, hasAlpha, pattern } from './images.js';
+import { buildOrnament, buildPlain, buildMikan, plainMaterial, brass, starGeometry } from './shapes.js';
+import { acrylic, flatten, hasAlpha } from './images.js';
+import { STYLES, base, decorCanvas } from './decor.js';
 
 export const TOP = 'top';
 const MAX_THREAD = 420;
 const V = () => new THREE.Vector3();
 const a = V(), b = V(), c = V(), q1 = new THREE.Quaternion(), m4 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
 
-const PLAIN = [
-  { color: '#f3efe6', metalness: 0.1 }, { color: '#d9a94a', metalness: 0.95 }, { color: '#9fc4dc', metalness: 0.45 }, { color: '#e98a83', metalness: 0.4 },
-];
-const PATTERN = [['stripe', '#f3efe6', '#c22a2f'], ['dot', '#27477f', '#f3efe6'], ['zig', '#d8473f', '#f3efe6']];
+/** 人が選んで置いた飾り。自動配置でどかさない */
+const chosen = (o) => !!(o.spec.img || o.spec.own);
 
 export class Ornaments {
   constructor(scene, world, tree, onChange) {
     Object.assign(this, { scene, world, tree, onChange });
-    this.list = []; this.images = new Map(); this.byCollider = new Map(); this.nextId = 1; this.night = 0;
+    this.list = []; this.images = new Map(); this.decors = new Map(); this.byCollider = new Map(); this.nextId = 1; this.night = 0;
     this.topper = null; this.view = new THREE.Vector3(0, 0, 1);
     this.starMat = brass.clone(); this.starMat.emissive.set('#ffb545');
     this.star = new THREE.Mesh(starGeometry(0.3, 0.06), this.starMat);
@@ -25,8 +24,7 @@ export class Ornaments {
     tree.group.add(this.star);
 
     this.plainMats = [
-      ...PLAIN.map((s) => plainMaterial(s)),
-      ...PATTERN.map((p) => { const t = new THREE.CanvasTexture(pattern(...p)); t.colorSpace = THREE.SRGBColorSpace; return plainMaterial(null, t); }),
+      ...STYLES.map((s, i) => { if (!s.pattern) return plainMaterial({ color: s.color, metalness: s.metalness }); const t = new THREE.CanvasTexture(base(i)); t.colorSpace = THREE.SRGBColorSpace; return plainMaterial(null, t); }),
     ];
     this.thread = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0045, 0.0045, 1, 5), new THREE.MeshStandardMaterial({ color: '#efe6d2', roughness: 0.8 }), MAX_THREAD);
     this.thread.frustumCulled = false; this.thread.count = 0;
@@ -34,19 +32,25 @@ export class Ornaments {
   }
 
   // ---- 画像 ----
-  addImage(id, canvas, maxAniso) {
+  /** 色や柄から作る、画像の代わりの絵 */
+  decor(style, shape) {
+    const key = `${style}/${shape === 'photo' || shape === 'cutout' ? shape : ''}`;
+    if (!this.decors.has(key)) this.decors.set(key, this.record(key, decorCanvas(style, shape), 4));
+    return this.decors.get(key);
+  }
+  addImage(id, canvas, maxAniso) { const rec = this.record(id, canvas, maxAniso); this.images.set(id, rec); return rec; }
+  record(id, canvas, maxAniso) {
     const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t; };
     const alpha = hasAlpha(canvas);
     const rec = { id, alpha, aspect: canvas.width / canvas.height, map: mk(alpha ? flatten(canvas, '#f3efe6') : canvas), canvas };
     Object.defineProperty(rec, 'cut', { get() { if (!rec._cut) { const k = acrylic(canvas); rec._cut = mk(k); rec._ca = k.width / k.height; } return rec._cut; } });
     Object.defineProperty(rec, 'cutAspect', { get() { return void rec.cut, rec._ca; } });
-    this.images.set(id, rec);
     return rec;
   }
 
   // ---- 生成・削除 ----
   create(spec, position) {
-    const built = spec.img ? buildOrnament(spec, this.images.get(spec.img)) : buildPlain(spec.r, this.plainMats[spec.style % this.plainMats.length]);
+    const built = spec.img ? buildOrnament(spec, this.images.get(spec.img)) : spec.shape === 'mikan' ? buildMikan(spec.r) : spec.shape !== 'plain' ? buildOrnament(spec, this.decor(spec.style, spec.shape)) : buildPlain(spec.r, this.plainMats[spec.style % this.plainMats.length]);
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x, position.y, position.z)
         .setLinearDamping(0.25).setAngularDamping(0.7).setCcdEnabled(true));
@@ -80,8 +84,8 @@ export class Ornaments {
   /** 形・大きさ・画像を変えて、同じ場所に吊るしなおす */
   rebuild(o, patch) {
     const tip = o.tip, state = o.state, p = o.body.translation();
-    const spec = { ...o.spec, ...patch };
-    if (spec.img) { delete spec.r; delete spec.style; }
+    const spec = patch.whole ?? { ...o.spec, ...patch };
+    if (spec.img) { delete spec.r; delete spec.style; delete spec.own; if (!patch.shape && spec.shape === 'mikan') spec.shape = 'ball'; }
     this.remove(o, true);
     const n = this.create(spec, V().set(p.x, p.y + 0.05, p.z));
     if (tip !== null && state !== 'loose') this.attach(n, tip, true);
@@ -155,7 +159,7 @@ export class Ornaments {
   /** 既存の飾りから離れていて、カメラから見える枝先を選ぶ */
   bestTip(camDir, R) {
     let best = null, score = -Infinity;
-    const used = this.list.filter((o) => o.tip && o.tip !== TOP).map((o) => ({ p: o.tip.rest, img: !!o.spec.img, R: o.R }));
+    const used = this.list.filter((o) => o.tip && o.tip !== TOP).map((o) => ({ p: o.tip.rest, img: chosen(o), R: o.R }));
     for (const t of this.tree.tips) {
       if (t.ornament || t.L < 0.42 || t.rest.y < 0.95) continue;
       let near = 1.6, clash = 0;
@@ -176,14 +180,14 @@ export class Ornaments {
     if (tip === TOP) return;
     const back = camDir.clone().negate();
     for (const o of this.list) {
-      if (o.spec.img || o.state !== 'hung' || o.tip === TOP || o.tip === tip) continue;
+      if (chosen(o) || o.state !== 'hung' || o.tip === TOP || o.tip === tip) continue;
       if (o.tip.rest.distanceTo(tip.rest) < R + o.R + 0.26) { const t = this.bestTip(back, o.R); if (t) this.flyTo(o, t, 0.1); }
     }
   }
 
   /** 空きがないときは無地の飾りから譲る */
   makeRoom() {
-    const p = this.list.find((o) => !o.spec.img && o.state === 'hung' && o.tip !== TOP && o.tip.L > 0.42);
+    const p = this.list.find((o) => !chosen(o) && o.state === 'hung' && o.tip !== TOP && o.tip.L > 0.42);
     if (p) this.remove(p, true);
     return !!p;
   }

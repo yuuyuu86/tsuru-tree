@@ -97,10 +97,10 @@ export function buildOrnament(spec, tex) {
       const s = R * 1.5;
       const g = new RoundedBoxGeometry(s, s, s, 3, s * 0.05);
       add(cover(g, a), imageMat(tex.map));
-      const t = 0.006, b = s * 0.11;
-      add(new THREE.BoxGeometry(b, s + t, s + t), ribbon); add(new THREE.BoxGeometry(s + t, s + t, b), ribbon);
+      const t = 0.006, b = s * 0.11, rb = spec.style === 0 || spec.style === 4 ? brass : ribbon;
+      add(new THREE.BoxGeometry(b, s + t, s + t), rb); add(new THREE.BoxGeometry(s + t, s + t, b), rb);
       for (const k of [-1, 1]) {
-        const bow = add(new THREE.TorusGeometry(s * 0.13, s * 0.035, 8, 24), ribbon);
+        const bow = add(new THREE.TorusGeometry(s * 0.13, s * 0.035, 8, 24), rb);
         bow.scale.set(1, 0.65, 1.6); bow.position.set(k * s * 0.14, s * 0.56, 0); bow.rotation.z = k * 0.4;
       }
       capY = s / 2; bound = s * 0.75; mass *= 1.35; desc = RAPIER.ColliderDesc.cuboid(s / 2, s / 2, s / 2);
@@ -150,5 +150,19 @@ export function buildPlain(r, mat) {
   const m = new THREE.Mesh(ballGeometry(r, 1), mat); m.castShadow = m.receiveShadow = true;
   group.add(m, cap(r + 0.012));
   return { group, mats: [], R: r, capY: r + 0.045, bound: r, mass: 0.42 * (r / 0.24) ** 2.2, desc: RAPIER.ColliderDesc.ball(r), sound: 'glass' };
+}
+
+/** みかん。てっぺんに載せると何かが起きる */
+export function buildMikan(r) {
+  const group = new THREE.Group();
+  const g = new THREE.SphereGeometry(r, 40, 28), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / r, dent = 1 - 0.13 * Math.exp(-((1 - Math.abs(y)) * 14)); p.setY(i, p.getY(i) * 0.8 * dent); }
+  g.computeVertexNormals();
+  const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = m.receiveShadow = true; group.add(m); return m; };
+  add(g, new THREE.MeshPhysicalMaterial({ color: '#f08a1d', roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.5 }), 0);
+  const green = new THREE.MeshStandardMaterial({ color: '#3f7a3a', roughness: 0.7 });
+  add(new THREE.CylinderGeometry(r * 0.05, r * 0.07, r * 0.22, 8), green, r * 0.78);
+  const leaf = add(new THREE.SphereGeometry(r * 0.32, 16, 8), green, r * 0.86); leaf.scale.set(1.3, 0.1, 0.6); leaf.position.x = r * 0.36; leaf.rotation.z = 0.3;
+  return { group, mats: [], R: r, capY: r * 0.88, bound: r, mass: 0.3, desc: RAPIER.ColliderDesc.ball(r * 0.88), sound: 'soft' };
 }
 export { brass };
